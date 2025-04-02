@@ -1,93 +1,228 @@
 # 2025-group-01
+# Drive-BY
+
+## Overview
+This project will create software to help in the creation of autonuomus vehicles.
+
+## Setup Instructions
+
+### Prerequisites
+Before building this project, ensure you have the following tools installed:
+
+- Git (version 2.x or later)
+- C++ compiler (G++ 9+ or Clang 10+)
+- CMake (version 3.2+)
+- Docker (20.10+)
+
+To do this easily, it is best to install a Linux distribution on your machine, using either or based on your hardware/preferences:
+- [Windows Subsystem for Linux](https://learn.microsoft.com/en-us/windows/wsl/about)
+- [Virtual Box](https://www.virtualbox.org/wiki/Downloads)
+- [VMware](https://blogs.vmware.com/workstation/2024/05/vmware-workstation-pro-now-available-free-for-personal-use.html)
+- any equivalent such as Hyper-V,Virtuozzo,QEMU,Multipass,etc.
+
+#### NOTE: Of course, if you are already running a native Linux OS or have it installed as dual boot you do not NEED a VM for this.
 
 
 
-## Getting started
-
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
-
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
-
-## Add your files
-
-- [ ] [Create](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#create-a-file) or [upload](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#upload-a-file) files
-- [ ] [Add files using the command line](https://docs.gitlab.com/ee/gitlab-basics/add-file.html#add-a-file-using-the-command-line) or push an existing Git repository with the following command:
-
+After downlaoding the virtual machine and starting it, enter the follwoing commands:
+```bash
+sudo apt-get update
+sudo apt-get upgrade
 ```
-cd existing_repo
-git remote add origin https://git.chalmers.se/courses/dit638/students/2025-group-01.git
-git branch -M main
-git push -uf origin main
+This will make sure your system is up-to-date.
+
+Next, enter the following command to get most of the tools you need to build the software:
+```bash
+sudo apt-get update
+sudo apt-get install build-essential cmake git
 ```
 
-## Integrate with your tools
+Finally to also get docker, run the following:
+```bash
+sudo curl -SL https://github.com/docker/compose/releases/download/v2.33.1/docker-compose-linux-`uname -m` -o /usr/local/bin/docker-compose
+sudo chmod ugo+x /usr/local/bin/docker-compose
+```
 
-- [ ] [Set up project integrations](https://git.chalmers.se/courses/dit638/students/2025-group-01/-/settings/integrations)
+Now you should be good to go!
 
-## Collaborate with your team
+### Clone the Repository
+To clone the repository using SSH (recommended):
 
-- [ ] [Invite team members and collaborators](https://docs.gitlab.com/ee/user/project/members/)
-- [ ] [Create a new merge request](https://docs.gitlab.com/ee/user/project/merge_requests/creating_merge_requests.html)
-- [ ] [Automatically close issues from merge requests](https://docs.gitlab.com/ee/user/project/issues/managing_issues.html#closing-issues-automatically)
-- [ ] [Enable merge request approvals](https://docs.gitlab.com/ee/user/project/merge_requests/approvals/)
-- [ ] [Set auto-merge](https://docs.gitlab.com/ee/user/project/merge_requests/merge_when_pipeline_succeeds.html)
+```bash
+# Make sure you have added your SSH key to your GitLab account
+git clone git@git.chalmers.se:your-username/your-repo-name.git
+cd your-repo-name
+```
 
-## Test and Deploy
+### Build Instructions
+Follow these steps to build the project:
 
-Use the built-in continuous integration in GitLab.
+#### Method 1: Local Build
 
-- [ ] [Get started with GitLab CI/CD](https://docs.gitlab.com/ee/ci/quick_start/)
-- [ ] [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/ee/user/application_security/sast/)
-- [ ] [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/ee/topics/autodevops/requirements.html)
-- [ ] [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/ee/user/clusters/agent/)
-- [ ] [Set up protected environments](https://docs.gitlab.com/ee/ci/environments/protected_environments.html)
+```bash
+# Create an out-of-tree build directory to keep source tree clean
+mkdir build
+cd build
 
-***
+# Generate build system
+cmake ..
 
-# Editing this README
+# Compile the project
+make
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+# Run tests
+make test
+```
 
-## Suggestions for a good README
+#### Method 2: Docker Build (Recommended)
+This method ensures consistency across development environments:
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+```bash
+# Build the Docker image
+docker build -t self-driving-project .
 
-## Name
-Choose a self-explaining name for your project.
+# Run the application with parameters
+docker run self-driving-project [parameters]
+```
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+### Running the Application
+After building, you can run the application with:
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+```bash
+# If built locally
+./build/app-name [parameters]
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+# Or using Docker
+docker run self-driving-project [parameters]
+```
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+## Development Workflow
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+### Adding New Features
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+Our team follows a feature branch workflow for adding new features:
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+1. **Create a feature branch**: 
+   ```bash
+   git checkout -b feature/feature-name
+   ```
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+2. **Development**:
+   - Implement your feature in C++
+   - Write appropriate unit tests using Catch2
+   - Ensure code adheres to our style guidelines
+   - Verify that your code compiles and tests pass both locally and in Docker
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+3. **Commit your changes**:
+   - Follow our commit message template: 
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+   [SPACE FOR WIKI LINK]
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+4. **Push your feature branch**:
+   ```bash
+   git push -u origin feature/feature-name
+   ```
+
+5. **Create a Merge Request (MR)**:
+   - Open the GitLab repository in a browser
+   - Create a new merge request for your branch
+   - Assign reviewers (preferably have not worked on the feature)
+   - Fill out the MR template with details about your feature
+
+6. **Code Review Process**:
+   - At least one team member must review and approve the MR
+   - Address any feedback or requested changes
+   - All CI/CD tests must pass before merging
+   - Once approved, the MR can be merged
+
+7. **After Merge**:
+   - Delete the feature branch
+   - Update your local master branch
+
+### Fixing Unexpected Behavior (Bugfixes)
+
+For fixing bugs or unexpected behavior:
+
+1. **Create a bugfix branch**:
+   ```bash
+   git checkout -b fix/bug-description
+   ```
+
+2. **Development**:
+   - Implement the fix
+   - Add tests that verify the fix works
+   - Ensure no regressions are introduced
+
+3. **Commit your changes**:
+   - Use the commit message template with a focus on what was fixed
+
+4. **Push your bugfix branch**:
+   ```bash
+   git push -u origin fix/bug-description
+   ```
+
+5. **Create a Merge Request**:
+   - Mark the MR as a bugfix
+   - Reference the issue number if applicable
+   - Assign reviewers
+
+6. **Expedited Review**:
+   - Bugfixes receive priority in code reviews
+   - At least one approval is required before merging
+   - All CI/CD tests must pass before merging
+
+7. **After Merge**:
+   - Delete the bugfix branch
+   - Update documentation if necessary
+
+
+## Commit Message Structure
+
+Our team follows a structured commit message format to ensure clarity and consistency.
+The format is defined and can be found in our repository Wiki page, [here]().
+
+## Communication
+
+- Primary communication through **Discord** for accessibility
+- Regular meetings on **Monday, Wednesday, and Friday**, in person.
+- 1-hour meetings with a 15-minute break
+- Monday and Friday meetings can be online when necessary
+
+## Code Review Guidelines
+
+- Structured code review sessions take place on **Wednesdays, 10 AM - 12 PM**
+- First hour: Review merged and pipeline-passed code
+- Second hour: Pair programming to resolve backlog issues
+- Experienced developers are paired with junior developers for mentorship
+- All team members are expected to participate in code reviews
+
+## Testing Standards
+
+- All code must have corresponding unit tests
+- We use Catch2 as our testing framework
+- Tests should be organized in the `test/` directory
+- Test coverage should aim for at least 80%
+- All tests must pass for merge requests to be approved
+
+## Docker Usage
+
+Our project uses Docker for consistent build environments and deployments:
+
+1. Base image is Ubuntu 24.04
+2. Multi-stage build process separates build dependencies from runtime
+3. CI/CD pipeline uses the same Docker environment for testing
+4. Release artifacts are Docker images that can be deployed directly
+
+## LLM Usage Guidelines
+
+When using LLMs for development:
+
+1. Define the purpose and audience of LLM-generated content
+2. Restrict access to authorized individuals
+3. Maintain traceability of all LLM interactions
+4. Document LLM usage in the project Google Drive
+5. Regular check-ins to confirm adherence to intended purposes
 
 ## License
-For open source projects, say how it is licensed.
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+This project is licensed under the [LICENSE NAME] - see the [LICENSE](LICENSE) file for details.
