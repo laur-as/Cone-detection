@@ -114,9 +114,7 @@ Our team follows a feature branch workflow for adding new features:
    - Verify that your code compiles and tests pass both locally and in Docker
 
 3. **Commit your changes**:
-   - Follow our commit message template: 
-
-   [SPACE FOR WIKI LINK]
+   - Follow our commit message template: Can be found [here](https://git.chalmers.se/courses/dit638/students/2025-group-01/-/wikis/Commit-Message-Template)
 
 4. **Push your feature branch**:
    ```bash
@@ -179,7 +177,7 @@ For fixing bugs or unexpected behavior:
 ## Commit Message Structure
 
 Our team follows a structured commit message format to ensure clarity and consistency.
-The format is defined and can be found in our repository Wiki page, [here]().
+The format is defined and can be found in our repository Wiki page, [here](https://git.chalmers.se/courses/dit638/students/2025-group-01/-/wikis/Commit-Message-Template).
 
 ## Communication
 
