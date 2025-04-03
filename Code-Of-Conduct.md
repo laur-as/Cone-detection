@@ -35,6 +35,7 @@
 
 ### Without LLM:
 - Code review sessions.
+- Pair programming.
 - Team learning, where experienced members explain topics to others.
 
 ### With LLM:
