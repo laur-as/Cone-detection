@@ -2,7 +2,7 @@
 # Drive-BY
 
 ## Overview
-This project will create software to help in the creation of autonuomus vehicles.
+This project will create software to help in the creation of autonuomus vehicles and their systems.
 
 ## Setup Instructions
 
