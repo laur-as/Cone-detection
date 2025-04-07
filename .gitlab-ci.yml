@@ -42,6 +42,8 @@ build:
   only:
     - branches
     - tags
+  tags:
+    - docker-build
 
 # This section describes what shall be done to test the project.
 test:
@@ -51,6 +53,8 @@ test:
   only:
     - branches
     - tags
+  tags:
+    - docker-build
 
 # This section describes what shall be done to deploy artefacts from the project.
 release:
