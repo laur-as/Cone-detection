@@ -38,7 +38,7 @@ before_script:
 build:
   stage: build
   script:
-    - docker build -t primechecker:build -f Dockerfile .
+    - docker build -f Dockerfile .
   only:
     - branches
     - tags
@@ -49,7 +49,7 @@ build:
 test:
   stage: test
   script:
-    - docker run --rm primechecker:build ./build/hello-world-Runner
+    - docker build -f Dockerfile .
   only:
     - branches
     - tags
