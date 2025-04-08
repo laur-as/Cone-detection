@@ -7,7 +7,7 @@ TEST_CASE("Test PrimeChecker 1.") {
     PrimeChecker pc;
     REQUIRE(pc.isPrime(5));
 }
-TEST_CASE("Failing test to trigger CI error") {
+/*TEST_CASE("Failing test to trigger CI error") {
     PrimeChecker pc;
     REQUIRE(pc.isPrime(4)); 
-}
+}*/
