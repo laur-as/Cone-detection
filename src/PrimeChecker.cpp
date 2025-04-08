@@ -14,6 +14,4 @@ bool PrimeChecker::isPrime(uint16_t n) {
         }
     }
     return retVal;
-
-    this will not run, we do this to check for pipeline
 }
