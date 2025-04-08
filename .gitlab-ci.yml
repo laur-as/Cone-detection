@@ -41,7 +41,6 @@ build:
     - docker build -f Dockerfile .
   only:
     - branches
-    - tags
   tags:
     - docker-build
 
@@ -52,7 +51,6 @@ test:
     - docker build -f Dockerfile .
   only:
     - branches
-    - tags
   tags:
     - docker-build
 
