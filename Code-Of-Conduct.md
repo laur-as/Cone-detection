@@ -35,16 +35,8 @@
 
 ### Without LLM:
 - Code review sessions.
-<<<<<<< HEAD
-<<<<<<< HEAD
 - Pair programming.
 - Team learning, where experienced members explain topics to others.
-=======
-- Team learning, where experienced members explain topics to others.       
->>>>>>> 117d06b (add small change to Code-of-conduct)
-=======
-- Team learning, where experienced members explain topics to others.           
->>>>>>> 176ecf1 (add second small change to Code-of-Conduct)
 
 ### With LLM:
 - **Structured code review sessions once per week:**
