@@ -206,12 +206,17 @@ The format is defined and can be found in our repository Wiki page, [here](https
 [![Pipeline status](https://git.chalmers.se/courses/dit638/students/2025-group-01/badges/main/pipeline.svg)](https://git.chalmers.se/courses/dit638/students/2025-group-01/-/pipelines)
 
 ### Link to failing test case in main
+[Failed test on main](https://git.chalmers.se/courses/dit638/students/2025-group-01/-/pipelines/160452)
 
 ### Link to failing test case in different branch
+[Failed test on different branch](https://git.chalmers.se/courses/dit638/students/2025-group-01/-/pipelines/160437)
 
 ### Link to Docker image on a new release
+[Docker image on new release](https://git.chalmers.se/courses/dit638/students/2025-group-01/-/pipelines/160455)
 
 ### Link to Docker registry 
+[Docker image](https://git.chalmers.se/courses/dit638/students/2025-group-01/container_registry)
+
 
 ## Docker Usage
 
