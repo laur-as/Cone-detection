@@ -68,5 +68,6 @@ release:
     - /^v\d+.\d+.\d+$/
   needs:
     - build-and-test
+      optional: true
   tags:
     - docker-build
