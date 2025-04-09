@@ -202,6 +202,17 @@ The format is defined and can be found in our repository Wiki page, [here](https
 - Test coverage should aim for at least 80%
 - All tests must pass for merge requests to be approved
 
+### Pipeline badge
+[![Pipeline status](https://git.chalmers.se/courses/dit638/students/2025-group-01/badges/main/pipeline.svg)](https://git.chalmers.se/courses/dit638/students/2025-group-01/-/pipelines)
+
+### Link to failing test case in main
+
+### Link to failing test case in different branch
+
+### Link to Docker image on a new release
+
+### Link to Docker registry 
+
 ## Docker Usage
 
 Our project uses Docker for consistent build environments and deployments:
