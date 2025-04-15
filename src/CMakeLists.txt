@@ -32,7 +32,7 @@ if(ENABLE_COVERAGE)
     target_link_libraries(hello-world-Runner gcov)
 endif()
 
-add_test(NAME Test1 COMMAND hello-world-Runner)nimum_required(VERSION 3.2)
+add_test(NAME Test1 COMMAND hello-world-Runner)
 project(helloworld)
 set(CMAKE_CXX_STANDARD 11)
 
