@@ -33,8 +33,8 @@ before_script:
   - docker info
   - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
 
-# This section describes what shall be done to build and test the project.
-build-and-test:
+# This section describes what shall be done to build the project.
+build:
   stage: build
   script:
     - docker build -f src/Dockerfile src/.
@@ -44,6 +44,48 @@ build-and-test:
     - if: '$CI_COMMIT_BRANCH' 
   tags:
     - docker-build
+
+# This section will test the project and generate coverage report
+test-with-coverage:
+  stage: test
+  image: gcc:latest
+  script:
+    - apt-get update && apt-get install -y cmake make lcov gcovr
+    - mkdir -p build && cd build
+    - cmake -DENABLE_COVERAGE=ON ../src
+    - make
+    - make test
+    # Generate coverage information using lcov
+    - lcov --capture --directory . --output-file coverage.info
+    - lcov --remove coverage.info '/usr/include/*' '/usr/lib/*' --output-file coverage.info
+    - lcov --list coverage.info
+    # Generate HTML report
+    - mkdir -p coverage_report
+    - genhtml coverage.info --output-directory coverage_report
+    # Generate Cobertura XML for GitLab UI
+    - gcovr --xml-pretty --exclude-unreachable-branches --print-summary -o coverage.xml .
+    # Generate HTML with gcovr for detailed line coverage visualization
+    - gcovr --html-details --html-title "Code Coverage Report" -o coverage_report/gcovr-report.html .
+    # Output coverage summary for GitLab coverage badge
+    - gcovr --txt | tee coverage_summary.txt
+    - cat coverage_summary.txt | grep -o "TOTAL.*%" | grep -o "[0-9]\+\.[0-9]\+%"
+  coverage: '/TOTAL.*\s+([0-9]{1,3}\.[0-9]{1,3}\%)/'
+  artifacts:
+    name: "code-coverage-report-${CI_COMMIT_REF_NAME}"
+    paths:
+      - build/coverage_report/
+      - build/coverage.xml
+    expire_in: 400 days  # Ensures availability until after May 31, 2025
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: build/coverage.xml
+  rules:
+    - if: '$CI_COMMIT_TAG'
+      when: never
+    - if: '$CI_COMMIT_BRANCH'
+  tags:
+    - docker-build    
 
 # This section describes what shall be done to deploy artefacts from the project.
 release:
