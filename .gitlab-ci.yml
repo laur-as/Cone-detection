@@ -57,28 +57,22 @@ test-with-coverage:
     - cmake -DENABLE_COVERAGE=ON ../src
     - make
     - make test
-    # Generate coverage information using lcov
     - lcov --capture --directory . --output-file coverage.info
-    # Exclude system headers and external libraries
     - lcov --remove coverage.info '/usr/include/*' '/usr/lib/*' '*/catch.hpp' --output-file coverage.info
     - lcov --list coverage.info
-    # Generate HTML report
     - mkdir -p coverage_report
     - genhtml coverage.info --output-directory coverage_report
-    # Generate Cobertura XML for GitLab UI (making sure we're in the build directory)
     - gcovr --xml-pretty --exclude-unreachable-branches --exclude='.*catch\.hpp' --print-summary -o coverage.xml
-    # Generate HTML with gcovr for detailed line coverage visualization
     - gcovr --exclude='.*catch\.hpp' --html-details --html-title "Code Coverage Report" -o coverage_report/gcovr-report.html
-    # Output coverage summary for GitLab coverage badge
     - gcovr --exclude='.*catch\.hpp' --txt | tee coverage_summary.txt
-    - cat coverage_summary.txt | grep -o "TOTAL.*%" | grep -o "[0-9]\+\.[0-9]\+%" || echo "Coverage: 0.0%"
+    - cat coverage_summary.txt | grep -o "TOTAL.*%" | grep -o "[0-9]\+\.[0-9]\+%" || echo "Coverage 0.0%"
   coverage: '/TOTAL.*\s+([0-9]{1,3}\.[0-9]{1,3}\%)/'
   artifacts:
     name: "code-coverage-report-${CI_COMMIT_REF_NAME}"
     paths:
       - build/coverage_report/
       - build/coverage.xml
-    expire_in: 400 days  # Ensures availability until after May 31, 2025
+    expire_in: 400 days
     reports:
       coverage_report:
         coverage_format: cobertura
@@ -103,4 +97,3 @@ release:
       optional: true
   tags:
     - docker-build
-
