@@ -50,6 +50,7 @@ build:
 test-with-coverage:
   stage: test
   image: gcc:latest
+  before_script: []
   script:
     - apt-get update && apt-get install -y cmake make lcov gcovr
     - mkdir -p build && cd build
@@ -74,13 +75,13 @@ test-with-coverage:
   artifacts:
     name: "code-coverage-report-${CI_COMMIT_REF_NAME}"
     paths:
-      - build/coverage_report/
-      - build/coverage.xml
+      - coverage_report/
+      - coverage.xml
     expire_in: 400 days  # Ensures availability until after May 31, 2025
     reports:
       coverage_report:
         coverage_format: cobertura
-        path: build/coverage.xml
+        path: coverage.xml
   rules:
     - if: '$CI_COMMIT_TAG'
       when: never
