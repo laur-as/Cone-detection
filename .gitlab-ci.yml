@@ -1,15 +1,15 @@
-image: docker:19.03.3
+image: docker:20.10.24
 
 services:
-  - docker:19.03.3-dind
+  - docker:20.10.24-dind
 
 variables:
   DOCKER_HOST: tcp://docker:2375
   DOCKER_TLS_CERTDIR: ""
 
-job:
+test-docker:
   stage: test
   script:
     - docker info
-    - docker run hello-world
+    - docker run busybox echo "Hello from inside Docker!"
 
