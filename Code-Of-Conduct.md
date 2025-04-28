@@ -2,78 +2,69 @@
 
 ## How do we plan to collaborate?
 
-### Without LLM:
-- Daily communication and progress checkups.
-- Having a daily journal.
-- Equal contribution in testing, coding, and documentation.
-- Continuous improvement of teamwork and development process.
-- Constructive criticism.
-
-### With LLM:
-- Daily check-ins and progress reviews to ensure alignment and productivity.
-- Maintaining a daily journal to track progress.
-- Equal contributions in testing, coding, and documentation.
-- Continuous improvement in teamwork and development.
-- Tracking individual contributions to prevent and resolve conflicts.
-- Fostering mutual support and a collaborative environment.
+- **Daily check-ins and progress reviews to ensure alignment and productivity:**
+    - Tasks should be completed at least 24 hours before the deadline.
+    - Each team member will set smart goals that align with the overall objectives of the project.
+    - Tracking individual contributions to recognize efforts and identify issues early.
+- **Equal contributions in testing, coding, and documentation:**
+    - During the weekly **in-person** meetings team should divide tasks among team members and ensure everyone is on track wit their ongoing tasks.
+- **Continuous improvement in teamwork and development:**
+    - Weekly retrospectives to reflect on what’s working and what’s not.
+- **Maintain Daily Structure and Continuous Collaboration:**
+	- Daily check-ins to review progress and align priorities.
+    - Maintaining a daily journal to track progress.
+    - Ensure use of collaboration tools, such as shared documents, **Git**, and **Discord** for communication.
+- **Fostering mutual support and a collaborative environment:**
+    - Mutual respect and constructive criticism.
 
 ---
 
 ## How do we ensure that everyone stays informed about individual contributions?
 
-### Without LLM:
-- Creating a dedicated Discord channel as a to-do list.
-
-### With LLM:
-- Developing a project plan outlining goals to maintain alignment.
-- Regular check-ins on Mondays to assess progress and identify areas for improvement.
-- Constant communication through Discord to offer support when needed.
+- **Developing a project plan outlining goals to maintain alignment.**
+- **Regular reporting mechanism:**
+    - Regular check-ins on Mondays to assess progress and identify areas for improvement.
+    - Updates can be submitted through the shared knowledge base (**Google Drive**) or **Discord**.
+- **Use of project management tools:**
+    - Constant communication through **Discord** and **in-person** to offer support when needed.
+    - Shared document base in the shared knowledge base (**Google Drive**).
 
 ---
 
 ## How do we ensure knowledge transfer among team members?
-
-### Without LLM:
-- Code review sessions.
-- Pair programming.
-- Team learning, where experienced members explain topics to others.
-
-### With LLM:
 - **Structured code review sessions once per week:**
-  - **Wednesday, 10 AM - 12 PM** (divided into two 1-hour blocks).
+  - **Wednesday, 10 AM - 12 PM** (**in-person** meeting divided into two 1-hour blocks).
   - **First block:** Review merged and pipeline-passed code for quality improvements.
   - **Second block:** Pair programming to resolve backlog issues, pairing experienced and junior developers for mentorship.
-
+- **Sessions to focuse on specific topics:**
+    - Help eachother gain a deeper understanding of the project goals and the code base.
+    - Can include pair programming session.
+- **Documenting learning outcomes:**
+    - All learning outcomes and conclusions made by the team members should shared through the shared knowledge base (**Google Drive**).
 ---
 
 ## What is our usual communication plan?
 
-### Without LLM:
-- Primary communication via **Discord** for accessibility.
-- **Three meetings per week (Monday, Wednesday, Friday).**
-  - **Monday and Friday meetings** can be online if necessary.
-  - **In-person meetings preferred.**
-- **Meeting format:** 1-hour meetings with a **15-minute break** after each session.
-
-### With LLM:
-1. **Communication Channel:**
-   - Primary communication through **Discord** for accessibility and familiarity.
-2. **Meeting Schedule:**
+- **Communication Channel:**
+   - Primary communication **in-person** and through **Discord** for accessibility and familiarity.
+   - **Discord** team group should have different channel used for specific tasks, such as #individual-assignments-help, #main-discussion, #group-work, and etc.
+- **Meeting Schedule:**
    - Meetings on **Monday, Wednesday, and Friday**.
-   - Monday and Friday meetings **can be online** when necessary.
-3. **Meeting Format:**
-   - **1-hour meetings** with a **15-minute break** to ensure focus and productivity.
+   - Meetings flexibility:
+        - Monday and Friday meetings can be held **online when necessary**.
+- **Meeting Format:**
+   - Each meeting should be approximately **1-hour** with a **15-minute break** to ensure focus and productivity.
+   - Objectives for each meeting:
+        - **Monday** – Status updates, set weekly priorities.
+        - **Wednesday** - Progress check, current problems and issues resolution.
+        - **Friday** - Review progress, retrospective, plan for next week.
+- **Note-taker:**
+    - Each meeting an assigned person should document all meeting highlights, decisions, and action items.
 
 ---
 
 ## How will we solve conflicts?
 
-### Without LLM:
-- Addressing issues privately first.
-- If unresolved, discussing them with the group.
-- If necessary, escalating to TAs and teachers.
-
-### With LLM:
 1. **Pre-Meeting Discussion:**
    - Encourage open dialogue before formal conflict resolution.
    - Active listening and acknowledging different perspectives.
@@ -83,28 +74,35 @@
    - Maintaining a blame-free environment focused on solutions.
 4. **Preventing Future Conflicts:**
    - Implementing clear policies, structured meetings, and defined expectations.
-
+- **How will we prevent conflicts in the first place?**
+    - Clear expectations about defined roles, responsibilities, and deadlines to prevent misunderstanding.
+    - Consistent and transparent communication.
+    - Promote patience, and mutual respect for each team member.
 ---
 
 ## How do we ensure responsible use of LLMs in our project?
 
-### Without LLM:
-- Each team member must **provide a screenshot** of their conversation with LLM and save it in the project Google Drive.
-- If the chat is too long, a **valid link** can be sent in the Discord LLM section and added to Google Drive.
-
-### With LLM:
 1. **Understanding Intended Use and Recipients:**
    - Define the **purpose** and **audience** of LLM-generated content.
-   - Document guidelines for **access and content-sharing**.
+   - Define the **use cases** for LLM-generated content.
+   - Set document guidelines for **access and content-sharing**.
 2. **Restricting Access:**
-   - Limit access to **authorized individuals** through secure systems.
+   - Limit LLM access to **project members only**, using secure local platforms with Ollama API.
+   - Define what types of prompts and data are acceptable to input into the model.
 3. **Maintaining Traceability:**
-   - Record **timestamps, modifications, and user access** details.
+   - Record **timestamps, modifications, and user access** details when using LLM.
+   - Screenshots should be made of all conversations with local LLM.
+        - Screenshots should include **CID of the project member** involved in the discussion with LLM.
 4. **Providing Proper Training:**
-   - Educate members on **ethical AI use, data security, and compliance**.
+   - All team members must be educated on:
+        - Responsible and ethical AI use.
+        - Data security, and what information can be used in prompts.
+        - Compliance, and Legal considerations.
 5. **Implementing Monitoring and Auditing Measures:**
-   - Use **Google Drive** or other tools to track user activity.
+   - Use the shared knowledge base (**Google Drive**) in order to track each team member activity related to LLMs.
+   - Content audit should be conducted to ensure quality, accuracy, and appropriateness of LLM's responses.
 6. **Following Up on Usage:**
    - Regular check-ins to confirm adherence to intended purposes and security protocols.
+   - **No direct copying of LLM's response is allowed.**
 
 ---
