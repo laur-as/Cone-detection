@@ -86,6 +86,12 @@ int32_t main(int32_t argc, char **argv) {
                 // TODO: Here, you can add some code to check the sampleTimePoint when the current frame was captured.
                 sharedMemory->unlock();
 
+                // Get the sample time point
+                // The method returns a pair<bool, TimeStamp>, so we extract the TimeStamp part
+                auto timeStampPair = sharedMemory->getTimeStamp();
+                cluon::data::TimeStamp sampleTime = timeStampPair.second;
+                uint64_t microseconds = cluon::time::toMicroseconds(sampleTime);
+
                 // TODO: Do something with the frame.
                 // Example: Draw a red rectangle and display image.
                 cv::rectangle(img, cv::Point(50, 50), cv::Point(100, 100), cv::Scalar(0,0,255));
@@ -95,6 +101,8 @@ int32_t main(int32_t argc, char **argv) {
                     std::lock_guard<std::mutex> lck(gsrMutex);
                     std::cout << "main: groundSteering = " << gsr.groundSteering() << std::endl;
                 }
+
+                std::cout << "group_01;" << sampleTime << ";" << 0.00 << std::endl;
 
                 // Display image on your screen.
                 if (VERBOSE) {
