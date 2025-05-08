@@ -97,8 +97,11 @@ int32_t main(int32_t argc, char **argv) {
 
                 // TODO: Do something with the frame.
                 // Example: Draw a red rectangle and display image.
-                cv::rectangle(img, cv::Point(50, 50), cv::Point(100, 100), cv::Scalar(0,0,255));
-
+                ImageProcessor processor;
+                processor.processImage(img);
+                img = processor.getProcessedImage();
+                std::cout << "Yellow cones: " << processor.getYellowConesCount()
+                << ", Blue cones: " << processor.getBlueConesCount() << std::endl;
                 // If you want to access the latest received ground steering, don't forget to lock the mutex:
                 {
                     std::lock_guard<std::mutex> lck(gsrMutex);
