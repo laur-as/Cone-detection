@@ -97,10 +97,10 @@ int32_t main(int32_t argc, char **argv) {
                 cluon::data::TimeStamp sampleTime = timeStampPair.second;
                 uint64_t microseconds = cluon::time::toMicroseconds(sampleTime);
 
-                 // Convert the frame to HSV using the static method from HSVConversion class
+                 // call for the functions from convertHSV class
                 cv::Mat hsvFrame = convertHSV::convertToHSV(img);
 
-                // Apply a region of interest (ROI) using the static method from ImageProcessing class
+                // call for the functions from image_processing class
                 cv::Mat imageProcessor = image_processing::detectEdges(img);
 
                 // TODO: Do something with the frame.
