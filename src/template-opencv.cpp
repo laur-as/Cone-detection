@@ -23,6 +23,11 @@
 // Include the GUI and image processing header files from OpenCV
 #include <opencv2/highgui/highgui.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
+//import to get functions from color utils classes
+#include "color_utils.hpp"
+//import class image processing
+#include "image_processing.hpp"
+
 
 int32_t main(int32_t argc, char **argv) {
     int32_t retCode{1};
@@ -91,6 +96,12 @@ int32_t main(int32_t argc, char **argv) {
                 auto timeStampPair = sharedMemory->getTimeStamp();
                 cluon::data::TimeStamp sampleTime = timeStampPair.second;
                 uint64_t microseconds = cluon::time::toMicroseconds(sampleTime);
+
+                 // Convert the frame to HSV using the static method from HSVConversion class
+                cv::Mat hsvFrame = convertHSV::convertToHSV(img);
+
+                // Apply a region of interest (ROI) using the static method from ImageProcessing class
+                cv::Mat imageProcessor = image_processing::detectEdges(img);
 
                 // TODO: Do something with the frame.
                 // Example: Draw a red rectangle and display image.
