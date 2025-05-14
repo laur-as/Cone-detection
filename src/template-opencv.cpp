@@ -89,14 +89,32 @@ int32_t main(int32_t argc, char **argv) {
 
                 inRange(hsv_img, cv::Scalar(100, 100, 50), cv::Scalar(130, 255, 255), blueConesMask); // Scalar: H, S, V - min Scalar2: H, S, V - max
 
+                std::vector<std::vector<cv::Point>> conts; // contours vectors
+                cv::findContours(blueConesMask, conts, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
+                cv::Mat img_conts = img.clone();
+                cv::drawContours(img_conts, conts, -1, cv::Scalar(0, 255, 0), 3); // draw contours
+
+                for (const auto& cont : conts) {
+                    cv::Rect boundingBox = cv::boundingRect(cont);
+                    int x = boundingBox.x;
+                    int y = boundingBox.y;
+                    int w = boundingBox.width;
+                    int h = boundingBox.height;
+
+                    if (cv::contourArea(cont) > 50) {
+                        cv::rectangle(img, cv::Point(x, y), cv::Point(x + w, y + h), cv::Scalar(0, 255, 0), 2);
+                    }
+                }
+
                 // Drawing on frame
-                cv::rectangle(blueConesMask, cv::Point(0, 240), cv::Point(640, 480), cv::Scalar(0,0,255));
+                //cv::rectangle(blueConesMask, cv::Point(0, 240), cv::Point(640, 480), cv::Scalar(0,0,255));
 
                 {
                     std::lock_guard<std::mutex> lck(gsrMutex);
                     std::cout << "main: groundSteering = " << gsr.groundSteering() << std::endl;
                 }
 
+                // Display image on your screen.
                 if (VERBOSE) {
                     cv::imshow(sharedMemory->name().c_str(), img);
                     cv::waitKey(1);
