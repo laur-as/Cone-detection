@@ -70,33 +70,29 @@ int32_t main(int32_t argc, char **argv) {
 
             // Endless loop; end the program by pressing Ctrl-C.
             while (od4.isRunning()) {
-                // OpenCV data structure to hold an image.
-                cv::Mat img;
+                cv::Mat img; // Data structure to hold an image.
+                cv::Mat hsv_img; // Data structure to store hsv img
 
                 // Wait for a notification of a new frame.
                 sharedMemory->wait();
-
                 // Lock the shared memory.
                 sharedMemory->lock();
                 {
-                    // Copy the pixels from the shared memory into our own data structure.
                     cv::Mat wrapped(HEIGHT, WIDTH, CV_8UC4, sharedMemory->data());
                     img = wrapped.clone();
                 }
-                // TODO: Here, you can add some code to check the sampleTimePoint when the current frame was captured.
+
                 sharedMemory->unlock();
 
-                // TODO: Do something with the frame.
-                // Example: Draw a red rectangle and display image.
+                cv::cvtColor(img, hsv_img, cv::COLOR_BGR2HSV); // Convert image to HSV space
+
                 cv::rectangle(img, cv::Point(50, 50), cv::Point(100, 100), cv::Scalar(0,0,255));
 
-                // If you want to access the latest received ground steering, don't forget to lock the mutex:
                 {
                     std::lock_guard<std::mutex> lck(gsrMutex);
                     std::cout << "main: groundSteering = " << gsr.groundSteering() << std::endl;
                 }
 
-                // Display image on your screen.
                 if (VERBOSE) {
                     cv::imshow(sharedMemory->name().c_str(), img);
                     cv::waitKey(1);
