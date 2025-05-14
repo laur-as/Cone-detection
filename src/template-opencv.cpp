@@ -72,6 +72,7 @@ int32_t main(int32_t argc, char **argv) {
             while (od4.isRunning()) {
                 cv::Mat img; // Data structure to hold an image.
                 cv::Mat hsv_img; // Data structure to store hsv img
+                cv::Mat blueConesMask; // Data structure to store image with blue cones
 
                 // Wait for a notification of a new frame.
                 sharedMemory->wait();
@@ -86,7 +87,10 @@ int32_t main(int32_t argc, char **argv) {
 
                 cv::cvtColor(img, hsv_img, cv::COLOR_BGR2HSV); // Convert image to HSV space
 
-                cv::rectangle(img, cv::Point(50, 50), cv::Point(100, 100), cv::Scalar(0,0,255));
+                inRange(hsv_img, cv::Scalar(100, 100, 50), cv::Scalar(130, 255, 255), blueConesMask); // Scalar: H, S, V - min Scalar2: H, S, V - max
+
+                // Drawing on frame
+                cv::rectangle(blueConesMask, cv::Point(0, 240), cv::Point(640, 480), cv::Scalar(0,0,255));
 
                 {
                     std::lock_guard<std::mutex> lck(gsrMutex);
