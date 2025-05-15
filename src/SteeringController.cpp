@@ -7,26 +7,52 @@
 #include <stdexcept>
 
 // Constructor implementation
-SteeringApplication::SteeringApplication(cluon::OD4Session& od4,
-                                         const std::string& memoryName,
-                                         uint32_t width,
-                                         uint32_t height,
-                                         bool verbose)
-    : m_od4(od4), m_width(width), m_height(height), m_verbose(verbose)
-{
-    m_sharedMemory = std::make_unique<cluon::SharedMemory>(memoryName);
-    if (!m_sharedMemory || !m_sharedMemory->valid()) {
-        throw std::runtime_error("Failed to attach to shared memory");
-    } else {
-        std::clog << "Attached to shared memory '"
-                  << m_sharedMemory->name() << "' ("
-                  << m_sharedMemory->size() << " bytes)." << std::endl;
-    }
+SteeringApplication(cluon::OD4Session& od4, 
+    const std::string& memoryName,
+    uint32_t width, uint32_t height,
+    bool verbose) :
+m_od4(od4),
+m_width(width),
+m_height(height),
+m_verbose(verbose) {
+
+// Initialize the shared memory
+m_sharedMemory.reset(new cluon::SharedMemory(memoryName));
+
+if (m_sharedMemory && m_sharedMemory->valid()) {
+std::clog << "Attached to shared memory '" 
+  << m_sharedMemory->name() << " (" 
+  << m_sharedMemory->size() << " bytes)." << std::endl;
+} else {
+throw std::runtime_error("Failed to attach to shared memory");
 }
 
-void SteeringApplication::setupOD4Triggers() {
-    //  will implement sensor subscription and message handlers 
+// Set up data triggers for OD4 session
+setupOD4Triggers();
 }
+void setupOD4Triggers() {
+    // Set up trigger for ground steering request
+    m_od4.dataTrigger(opendlv::proxy::GroundSteeringRequest::ID(), 
+        [this](cluon::data::Envelope &&env) {
+            auto gsr = cluon::extractMessage<opendlv::proxy::GroundSteeringRequest>(std::move(env));
+            // Process ground steering request if needed
+            // (In the original code, this was just stored but not used)
+        });
+    
+    // Set up trigger for voltage readings (IR sensors)
+    m_od4.dataTrigger(opendlv::proxy::VoltageReading::ID(),
+        [this](cluon::data::Envelope &&env) {
+            auto infrared = cluon::extractMessage<opendlv::proxy::VoltageReading>(std::move(env));
+            
+            // Process sensor data based on sender stamp
+            if (env.senderStamp() == 3) {
+                m_sensorHandler.updateRightIR(infrared.voltage());
+            } else if (env.senderStamp() == 1) {
+                m_sensorHandler.updateLeftIR(infrared.voltage());
+            }
+        });
+}
+
 
 void SteeringApplication::run() {
     setupOD4Triggers();
