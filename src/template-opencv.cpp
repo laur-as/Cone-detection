@@ -34,6 +34,7 @@
 
 #include "DirectionDetector.hpp"
 #include "ImageProcessor.hpp" 
+#include "SensorHandler.hpp"
 
 int32_t main(int32_t argc, char **argv) {
     int32_t retCode = 1;
