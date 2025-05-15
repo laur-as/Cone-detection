@@ -58,19 +58,26 @@ public:
         cv::rectangle(m_processedImage, cv::Point(0, 0), cv::Point(650, 250), cv::Scalar(0, 0, 0), CV_FILLED);
     }
     
-    void applyColorThresholds() {
-        // Convert to HSV color space
-        cv::cvtColor(m_processedImage, m_hsvImage, cv::COLOR_BGR2HSV);
-        
-        // Create yellow color mask (combining two ranges)
-        cv::Mat yellowMask1, yellowMask2;
-        cv::inRange(m_hsvImage, cv::Scalar(12, 20, 20), cv::Scalar(70, 100, 250), yellowMask1);
-        cv::inRange(m_hsvImage, cv::Scalar(8, 20, 20), cv::Scalar(11, 100, 250), yellowMask2);
-        m_yellowMask = yellowMask1 | yellowMask2;
-        
-        // Create blue color mask
-        cv::inRange(m_hsvImage, cv::Scalar(80, 125, 8), cv::Scalar(135, 255, 210), m_blueMask);
-    }
+
+void applyColorThresholds() {
+    // Convert to HSV color space
+    cv::cvtColor(m_processedImage, m_hsvImage, cv::COLOR_BGR2HSV);
+    
+    // Create yellow color mask (combining two ranges for better detection)
+    cv::Mat yellowMask1, yellowMask2;
+    cv::inRange(m_hsvImage, cv::Scalar(12, 20, 20), cv::Scalar(70, 100, 250), yellowMask1);
+    cv::inRange(m_hsvImage, cv::Scalar(8, 20, 20), cv::Scalar(11, 100, 250), yellowMask2);
+    m_yellowMask = yellowMask1 | yellowMask2;
+    
+    // Create blue color mask with optimized thresholds
+    cv::inRange(m_hsvImage, cv::Scalar(80, 125, 8), cv::Scalar(135, 255, 210), m_blueMask);
+    
+    // Apply morphological operations to reduce noise 
+    int morphSize = 2;
+    cv::Mat element = cv::getStructuringElement(cv::MORPH_RECT, cv::Size(morphSize + 1, morphSize + 1));
+    cv::morphologyEx(m_yellowMask, m_yellowMask, cv::MORPH_CLOSE, element);
+    cv::morphologyEx(m_blueMask, m_blueMask, cv::MORPH_CLOSE, element);
+}
     
     void findAndAnalyzeContours() {
         // Find contours for blue and yellow masks
