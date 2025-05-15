@@ -64,41 +64,42 @@ void SteeringApplication::run() {
 }
 
 void SteeringApplication::processFrame() {
-    if (!m_sharedMemory || !m_sharedMemory->valid()) return;
+    cv::Mat img;
 
-    cv::Mat frame(m_height, m_width, CV_8UC4);
+    // Wait for new frame notification (blocks until a new frame is available)
+    m_sharedMemory->wait();
 
-    if (m_sharedMemory->lock()) {
-        std::memcpy(frame.data, m_sharedMemory->data(), m_width * m_height * 4);
-        m_sharedMemory->unlock();
+    // Get frame timestamp 
+    std::pair<bool, cluon::data::TimeStamp> pair = m_sharedMemory->getTimeStamp();
+    cluon::data::TimeStamp sampleT = pair.second;
+    int64_t timestamp = cluon::time::toMicroseconds(sampleT);
+    (void)timestamp; // silence unused warning if you don't log
 
-        cv::Mat bgrFrame;
-        cv::cvtColor(frame, bgrFrame, cv::COLOR_BGRA2BGR);
+    // Lock shared memory and copy frame into OpenCV Mat
+    m_sharedMemory->lock();
+    {
+        // Wrap existing data pointer as OpenCV matrix, then clone it
+        cv::Mat wrapped(m_height, m_width, CV_8UC4, m_sharedMemory->data());
+        img = wrapped.clone();
+    }
+    m_sharedMemory->unlock();
 
-        m_imageProcessor.processImage(bgrFrame);
+    // Process image for cone detection
+    m_imageProcessor.processImage(img);
 
-        const auto& blueRect = m_imageProcessor.getLargestBlueRect();
-        const auto& yellowRect = m_imageProcessor.getLargestYellowRect();
+    // Update direction detection based on detected cones
+    m_directionDetector.updateDirection(
+        m_imageProcessor.getLargestBlueRect(),
+        m_imageProcessor.getLargestYellowRect()
+    );
 
-        m_directionDetector.updateDirection(blueRect, yellowRect);
-
-        m_steeringController.calculateSteering(
-            m_sensorHandler.getRightIR(),
-            m_sensorHandler.getLeftIR(),
-            m_imageProcessor.getBlueConesCount(),
-            m_imageProcessor.getYellowConesCount()
-        );
-
-        if (m_verbose) {
-            std::cout << "Steering: " << m_steeringController.getCurrentSteering()
-                      << ", Direction: " << m_directionDetector.getTrackDirection()
-                      << std::endl;
-        }
-
-        cv::imshow("Processed Image", m_imageProcessor.getProcessedImage());
+    // Display the processed image if verbose mode is enabled
+    if (m_verbose) {
+        cv::imshow(m_sharedMemory->name().c_str(), m_imageProcessor.getProcessedImage());
         cv::waitKey(1);
     }
 }
+
 
 // Main function
 int32_t main(int32_t argc, char **argv) {
@@ -119,12 +120,12 @@ int32_t main(int32_t argc, char **argv) {
         std::cerr << "         --height: height of the frame" << std::endl;
         std::cerr << "Example: " << argv[0] << " --cid=253 --name=img --width=640 --height=480 --verbose" << std::endl;
     } else {
-        try {
+        
             const std::string NAME{commandlineArguments["name"]};
             const uint32_t WIDTH{static_cast<uint32_t>(std::stoi(commandlineArguments["width"]))};
             const uint32_t HEIGHT{static_cast<uint32_t>(std::stoi(commandlineArguments["height"]))};
             const bool VERBOSE{commandlineArguments.count("verbose") != 0};
-
+        try{
             cluon::OD4Session od4{static_cast<uint16_t>(std::stoi(commandlineArguments["cid"]))};
 
             SteeringApplication app(od4, NAME, WIDTH, HEIGHT, VERBOSE);
