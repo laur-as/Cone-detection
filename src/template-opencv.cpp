@@ -17,24 +17,35 @@
 
 // Include the single-file, header-only middleware libcluon to create high-performance microservices
 #include "cluon-complete.hpp"
-// Include the OpenDLV Standard Message Set that contains messages that are usually exchanged for automotive or robotic applications 
+// Include the OpenDLV Standard Message Set that contains messages that are usually exchanged for automotive or robotic applications
 #include "opendlv-standard-message-set.hpp"
 
 // Include the GUI and image processing header files from OpenCV
 #include <opencv2/highgui/highgui.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
+#include <ctime>
+#include <iostream>
+#include <fstream>
+#include <vector>
+#include <string>
+#include <memory>
+#include <mutex>
+#include <utility>
 
-// Include the Image processor header file
-#include "ImageProcessor.hpp"
+#include "DirectionDetector.hpp"
+#include "ImageProcessor.hpp" 
 
 int32_t main(int32_t argc, char **argv) {
-    int32_t retCode{1};
-    // Parse the command line parameters as we require the user to specify some mandatory information on startup.
+    int32_t retCode = 1;
+    
+    // Parse command line arguments
     auto commandlineArguments = cluon::getCommandlineArguments(argc, argv);
-    if ( (0 == commandlineArguments.count("cid")) ||
-         (0 == commandlineArguments.count("name")) ||
-         (0 == commandlineArguments.count("width")) ||
-         (0 == commandlineArguments.count("height")) ) {
+    if ((0 == commandlineArguments.count("cid")) ||
+        (0 == commandlineArguments.count("name")) ||
+        (0 == commandlineArguments.count("width")) ||
+        (0 == commandlineArguments.count("height"))) {
+        
+        // Print usage information
         std::cerr << argv[0] << " attaches to a shared memory area containing an ARGB image." << std::endl;
         std::cerr << "Usage:   " << argv[0] << " --cid=<OD4 session> --name=<name of shared memory area> [--verbose]" << std::endl;
         std::cerr << "         --cid:    CID of the OD4Session to send and receive messages" << std::endl;
@@ -42,83 +53,52 @@ int32_t main(int32_t argc, char **argv) {
         std::cerr << "         --width:  width of the frame" << std::endl;
         std::cerr << "         --height: height of the frame" << std::endl;
         std::cerr << "Example: " << argv[0] << " --cid=253 --name=img --width=640 --height=480 --verbose" << std::endl;
-    }
-    else {
-        // Extract the values from the command line parameters
+    } else {
+        // Extract command line parameters
         const std::string NAME{commandlineArguments["name"]};
         const uint32_t WIDTH{static_cast<uint32_t>(std::stoi(commandlineArguments["width"]))};
         const uint32_t HEIGHT{static_cast<uint32_t>(std::stoi(commandlineArguments["height"]))};
         const bool VERBOSE{commandlineArguments.count("verbose") != 0};
-
-        // Attach to the shared memory.
-        std::unique_ptr<cluon::SharedMemory> sharedMemory{new cluon::SharedMemory{NAME}};
-        if (sharedMemory && sharedMemory->valid()) {
-            std::clog << argv[0] << ": Attached to shared memory '" << sharedMemory->name() << " (" << sharedMemory->size() << " bytes)." << std::endl;
-
-            // Interface to a running OpenDaVINCI session where network messages are exchanged.
-            // The instance od4 allows you to send and receive messages.
-            cluon::OD4Session od4{static_cast<uint16_t>(std::stoi(commandlineArguments["cid"]))};
-
-            opendlv::proxy::GroundSteeringRequest gsr;
-            std::mutex gsrMutex;
-            auto onGroundSteeringRequest = [&gsr, &gsrMutex](cluon::data::Envelope &&env){
-                // The envelope data structure provide further details, such as sampleTimePoint as shown in this test case:
-                // https://github.com/chrberger/libcluon/blob/master/libcluon/testsuites/TestEnvelopeConverter.cpp#L31-L40
-                std::lock_guard<std::mutex> lck(gsrMutex);
-                gsr = cluon::extractMessage<opendlv::proxy::GroundSteeringRequest>(std::move(env));
-                std::cout << "lambda: groundSteering = " << gsr.groundSteering() << std::endl;
-            };
-
-            od4.dataTrigger(opendlv::proxy::GroundSteeringRequest::ID(), onGroundSteeringRequest);
-
-            // Endless loop; end the program by pressing Ctrl-C.
-            while (od4.isRunning()) {
-                // OpenCV data structure to hold an image.
-                cv::Mat img;
-
-                // Wait for a notification of a new frame.
-                sharedMemory->wait();
-
-                // Lock the shared memory.
-                sharedMemory->lock();
-                {
-                    // Copy the pixels from the shared memory into our own data structure.
-                    cv::Mat wrapped(HEIGHT, WIDTH, CV_8UC4, sharedMemory->data());
-                    img = wrapped.clone();
-                }
-                // TODO: Here, you can add some code to check the sampleTimePoint when the current frame was captured.
-                sharedMemory->unlock();
-
-                // Get the sample time point
-                // The method returns a pair<bool, TimeStamp>, so we extract the TimeStamp part
-                auto timeStampPair = sharedMemory->getTimeStamp();
-                cluon::data::TimeStamp sampleTime = timeStampPair.second;
-                uint64_t microseconds = cluon::time::toMicroseconds(sampleTime);
-
-                // TODO: Do something with the frame.
-                // Example: Draw a red rectangle and display image.
-                ImageProcessor processor;
-                processor.processImage(img);
-                img = processor.getProcessedImage();
-                std::cout << "Yellow cones: " << processor.getYellowConesCount()
-                << ", Blue cones: " << processor.getBlueConesCount() << std::endl;
-                // If you want to access the latest received ground steering, don't forget to lock the mutex:
-                {
-                    std::lock_guard<std::mutex> lck(gsrMutex);
-                    std::cout << "main: groundSteering = " << gsr.groundSteering() << std::endl;
-                }
-
-                std::cout << "group_01;" << sampleTime << ";" << 0.00 << std::endl;
-
-                // Display image on your screen.
-                if (VERBOSE) {
-                    cv::imshow(sharedMemory->name().c_str(), img);
-                    cv::waitKey(1);
-                }
-            }
-        }
+        
+               // Create shared memory area for accessing the camera image
+               cluon::SharedMemoryMemoryResource sharedMemory(NAME);
+               if (!sharedMemory.isValid()) {
+                   std::cerr << "Invalid shared memory." << std::endl;
+                   return 1;
+               }
+       
+               // Create OpenCV matrix to hold the image
+               cv::Mat img(HEIGHT, WIDTH, CV_8UC4);
+               ImageProcessor processor;
+               DirectionDetector directionDetector;
+       
+               while (true) {
+                   if (sharedMemory.lock()) {
+                       std::memcpy(img.data, sharedMemory.getMemory(), WIDTH * HEIGHT * 4);
+                       sharedMemory.unlock();
+       
+                       cv::Mat bgrImg;
+                       cv::cvtColor(img, bgrImg, cv::COLOR_BGRA2BGR);
+       
+                       processor.processImage(bgrImg);
+                       const cv::Rect& blueRect = processor.getLargestBlueRect();
+                       const cv::Rect& yellowRect = processor.getLargestYellowRect();
+       
+                       directionDetector.updateDirection(blueRect, yellowRect);
+       
+                       cv::imshow("Processed Image", processor.getProcessedImage());
+       
+                       if (directionDetector.isDirectionEstablished()) {
+                           std::cout << "Direction: " << directionDetector.getTrackDirection() << std::endl;
+                       }
+       
+                       if (cv::waitKey(1) == 27) { // ESC to quit
+                           break;
+                       }
+                   }
+               }
         retCode = 0;
     }
+    
     return retCode;
 }
-
