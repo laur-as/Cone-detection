@@ -90,6 +90,7 @@ int32_t main(int32_t argc, char **argv) {
                 cv::cvtColor(img, hsv_img, cv::COLOR_BGR2HSV); // Convert image to HSV space
 
                 inRange(hsv_img, cv::Scalar(100, 100, 50), cv::Scalar(130, 255, 255), blueConesMask); // Scalar: H, S, V - min Scalar2: H, S, V - max
+                inRange(hsv_img, cv::Scalar(20, 100, 50), cv::Scalar(30, 255, 255), yellowConesMask); // Scalar: H, S, V - min Scalar2: H, S, V - max
 
                 std::vector<std::vector<cv::Point>> blueConts; // Contours blue vectors
                 cv::findContours(blueConesMask, blueConts, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
@@ -115,7 +116,8 @@ int32_t main(int32_t argc, char **argv) {
                     if (y >= lower_half_start_y) {
                         lower_half_conts.push_back(cont); // Add to the new vector
                         if (cv::contourArea(cont) > 50) {
-                            cv::rectangle(img, boundingBox, cv::Scalar(0, 255, 0), 2); // Draw on the original image
+                            cv::rectangle(img, boundingBox, cv::Scalar(255, 0, 0), 2); // Draw on the original image
+                            cv::putText(img, "Blue", boundingBox.tl(), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(255, 0, 0), 1);
                         }
                     }
                 }
@@ -129,6 +131,7 @@ int32_t main(int32_t argc, char **argv) {
                         lower_half_conts.push_back(cont); // Add to the new vector
                         if (cv::contourArea(cont) > 50) {
                             cv::rectangle(img, boundingBox, cv::Scalar(0, 255, 255), 2); // Draw on the original image
+                            cv::putText(img, "Yellow", boundingBox.tl(), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(0, 255, 255), 1);
                         }
                     }
                 }
