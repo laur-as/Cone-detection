@@ -95,7 +95,8 @@ int32_t main(int32_t argc, char **argv) {
                 cv::drawContours(img_conts, conts, -1, cv::Scalar(0, 255, 0), 3); // Draw contours
 
                 // Drawing on frame
-                cv::rectangle(img, cv::Point(0, 240), cv::Point(640, 480), cv::Scalar(0,0,255), 2);
+                cv::rectangle(img, cv::Point(0, HEIGHT / 2), cv::Point(WIDTH / 2, HEIGHT), cv::Scalar(255, 0, 255), 2); //left rectangle
+                cv::rectangle(img, cv::Point(WIDTH / 2, HEIGHT / 2), cv::Point(WIDTH, HEIGHT), cv::Scalar(255, 255, 0), 2); //right rectangle
 
                 std::vector<std::vector<cv::Point>> lower_half_conts; // Contours in the lower half
                 int lower_half_start_y = img.rows / 2;
