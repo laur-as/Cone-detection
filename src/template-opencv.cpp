@@ -73,6 +73,8 @@ int32_t main(int32_t argc, char **argv) {
                 cv::Mat img; // Data structure to hold an image.
                 cv::Mat hsv_img; // Data structure to store hsv img
                 cv::Mat blueConesMask; // Data structure to store image with blue cones
+                cv::Mat yellowConesMask; // Data structure to store image with yellow cones
+
 
                 // Wait for a notification of a new frame.
                 sharedMemory->wait();
@@ -89,19 +91,23 @@ int32_t main(int32_t argc, char **argv) {
 
                 inRange(hsv_img, cv::Scalar(100, 100, 50), cv::Scalar(130, 255, 255), blueConesMask); // Scalar: H, S, V - min Scalar2: H, S, V - max
 
-                std::vector<std::vector<cv::Point>> conts; // Contours vectors
-                cv::findContours(blueConesMask, conts, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
+                std::vector<std::vector<cv::Point>> blueConts; // Contours blue vectors
+                cv::findContours(blueConesMask, blueConts, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
+                std::vector<std::vector<cv::Point>> yellowConts; // Contours yellow vectors
+                cv::findContours(yellowConesMask, yellowConts, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
+                
                 cv::Mat img_conts = img.clone();
-                cv::drawContours(img_conts, conts, -1, cv::Scalar(0, 255, 0), 3); // Draw contours
+                cv::drawContours(img_conts, blueConts, -1, cv::Scalar(0, 255, 0), 3); // Draw contours conts
+                cv::drawContours(img_conts, yellowConts, -1, cv::Scalar(0, 255, 255), 3); // Draw contours conts
 
                 // Drawing on frame
                 cv::rectangle(img, cv::Point(0, HEIGHT / 2), cv::Point(WIDTH / 2, HEIGHT), cv::Scalar(255, 0, 255), 2); //left rectangle
-                cv::rectangle(img, cv::Point(WIDTH / 2, HEIGHT / 2), cv::Point(WIDTH, HEIGHT), cv::Scalar(255, 255, 0), 2); //right rectangle
+                cv::rectangle(img, cv::Point(WIDTH / 2, HEIGHT / 2), cv::Point(WIDTH, HEIGHT), cv::Scalar(255, 255, 0), 2); //right rectangle 
 
                 std::vector<std::vector<cv::Point>> lower_half_conts; // Contours in the lower half
                 int lower_half_start_y = img.rows / 2;
 
-                for (const auto& cont : conts) {
+                for (const auto& cont : blueConts) {
                     cv::Rect boundingBox = cv::boundingRect(cont);
                     int y = boundingBox.y;
 
