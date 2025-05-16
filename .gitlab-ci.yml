@@ -22,6 +22,10 @@ variables:
   DOCKER_TLS_CERTDIR: ""
   IMAGE_NAME: $CI_REGISTRY_IMAGE:$CI_COMMIT_SHA
   COVERAGE_PATH: build/coverage_report/
+  TEST_CID: 253
+  TEST_NAME: test_img
+  TEST_WIDTH: 620
+  TEST_HEIGHT: 480
 
 services:
   - docker:24.0.7-dind
@@ -60,6 +64,7 @@ test-with-coverage:
     - cmake -DENABLE_COVERAGE=ON ../src
     - make
     - make test
+    - /app/template-opencv --cid="$TEST_CID" --name="$TEST_NAME" --width="$TEST_WIDTH" --height="$TEST_HEIGHT" # Run application with arguments
     - lcov --capture --directory . --output-file coverage.info
     - lcov --remove coverage.info '/usr/include/*' '/usr/lib/*' '*/catch.hpp' --output-file coverage.info
     - lcov --list coverage.info
