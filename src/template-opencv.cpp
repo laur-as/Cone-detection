@@ -73,6 +73,7 @@ int32_t main(int32_t argc, char **argv) {
                 cv::Mat img; // Data structure to hold an image.
                 cv::Mat hsv_img; // Data structure to store hsv img
                 cv::Mat blueConesMask; // Data structure to store image with blue cones
+                cv::Mat yellowConesMask; // Data structure to store image with blue cones
 
                 // Wait for a notification of a new frame.
                 sharedMemory->wait();
@@ -88,27 +89,44 @@ int32_t main(int32_t argc, char **argv) {
                 cv::cvtColor(img, hsv_img, cv::COLOR_BGR2HSV); // Convert image to HSV space
 
                 inRange(hsv_img, cv::Scalar(100, 100, 50), cv::Scalar(130, 255, 255), blueConesMask); // Scalar: H, S, V - min Scalar2: H, S, V - max
+                inRange(hsv_img, cv::Scalar(20, 100, 100), cv::Scalar(30, 255, 255), yellowConesMask); // Scalar: H, S, V - min Scalar2: H, S, V - max
 
-                std::vector<std::vector<cv::Point>> conts; // Contours vectors
-                cv::findContours(blueConesMask, conts, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
-                cv::Mat img_conts = img.clone();
-                cv::drawContours(img_conts, conts, -1, cv::Scalar(0, 255, 0), 3); // Draw contours
+                // Find contours
+                std::vector<std::vector<cv::Point>> blueContours, yellowContours;
+                cv::findContours(blueConesMask, blueContours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
+                cv::findContours(yellowConesMask, yellowContours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
 
-                // Drawing on frame
-                cv::rectangle(img, cv::Point(0, 240), cv::Point(640, 480), cv::Scalar(0,0,255), 2);
+                cv::Mat img_contours = img.clone();
+                cv::drawContours(img_contours, blueContours, -1, cv::Scalar(255, 0, 0), 2);
+                cv::drawContours(img_contours, yellowContours, -1, cv::Scalar(0, 255, 255), 2);
 
-                std::vector<std::vector<cv::Point>> lower_half_conts; // Contours in the lower half
                 int lower_half_start_y = img.rows / 2;
+                // Store lower-half contours
+                std::vector<std::vector<cv::Point>> lower_half_blue_conts;
+                std::vector<std::vector<cv::Point>> lower_half_yellow_conts;
 
-                for (const auto& cont : conts) {
+                // Process blue contours
+                for (const auto& cont : blueContours) {
                     cv::Rect boundingBox = cv::boundingRect(cont);
                     int y = boundingBox.y;
 
-                    // Check if the bounding box starts in the lower half
                     if (y >= lower_half_start_y) {
-                        lower_half_conts.push_back(cont); // Add to the new vector
+                        lower_half_blue_conts.push_back(cont);
                         if (cv::contourArea(cont) > 50) {
-                            cv::rectangle(img, boundingBox, cv::Scalar(0, 255, 0), 2); // Draw on the original image
+                            cv::rectangle(img, boundingBox, cv::Scalar(255, 0, 0), 2); // Blue box
+                        }
+                    }
+                }
+
+                // Process yellow contours
+                for (const auto& cont : yellowContours) {
+                    cv::Rect boundingBox = cv::boundingRect(cont);
+                    int y = boundingBox.y;
+
+                    if (y >= lower_half_start_y) {
+                        lower_half_yellow_conts.push_back(cont);
+                        if (cv::contourArea(cont) > 50) {
+                            cv::rectangle(img, boundingBox, cv::Scalar(0, 255, 255), 2); // Yellow box
                         }
                     }
                 }
