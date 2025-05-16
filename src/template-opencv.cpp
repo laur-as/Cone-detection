@@ -120,6 +120,19 @@ int32_t main(int32_t argc, char **argv) {
                     }
                 }
 
+                for (const auto& cont : yellowConts) {
+                    cv::Rect boundingBox = cv::boundingRect(cont);
+                    int y = boundingBox.y;
+
+                    // Check if the bounding box starts in the lower half
+                    if (y >= lower_half_start_y) {
+                        lower_half_conts.push_back(cont); // Add to the new vector
+                        if (cv::contourArea(cont) > 50) {
+                            cv::rectangle(img, boundingBox, cv::Scalar(0, 255, 255), 2); // Draw on the original image
+                        }
+                    }
+                }
+
                 {
                     std::lock_guard<std::mutex> lck(gsrMutex);
                     std::cout << "main: groundSteering = " << gsr.groundSteering() << std::endl;
