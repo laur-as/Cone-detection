@@ -164,10 +164,26 @@ int32_t main(int32_t argc, char **argv) {
 
                     float error = std::abs(steeringValue - actualSteering);
                     float accuracyPercent = (1.0f - (error / 0.6f)) * 100.0f;
+                    accuracyPercent = std::max(0.0f, std::min(100.0f, accuracyPercent));
+                    std::cout << "[Accuracy] Match = " << accuracyPercent << "%" << std::endl;
+
+                    if (logFile.is_open()) {
+                        logFile << steeringValue << ","
+                                << actualSteering << ","
+                                << accuracyPercent << "\n";
+                    }
 
                     std::cout << "[Average Cone Center] X = " << avgX 
                             << ", Distance to center = " << avgDistance 
                             << ", Steering value = " << steeringValue << std::endl;
+
+                    if (steeringValue < -0.05f) {
+                        std::cout << "Steer LEFT" << std::endl;
+                    } else if (steeringValue > 0.05f) {
+                        std::cout << "Steer RIGHT" << std::endl;
+                    } else {
+                        std::cout << "Go STRAIGHT" << std::endl;
+                    }
                 }
 
                 {
