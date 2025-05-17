@@ -135,6 +135,9 @@ int32_t main(int32_t argc, char **argv) {
                         if (cv::contourArea(cont) > 50) {
                             cv::rectangle(img, boundingBox, cv::Scalar(0, 255, 255), 2); // Draw on the original image
                             cv::putText(img, "Yellow", boundingBox.tl(), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(0, 255, 255), 1);
+
+                            int centerYellowBox = boundingBox.x +boundingBox.width/2;
+                            std::cout << "[Yellow Cone] Center X = " << centerYellowBox  << std::endl;
                         }
                     }
                 }
