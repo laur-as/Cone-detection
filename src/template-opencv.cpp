@@ -23,6 +23,7 @@
 // Include the GUI and image processing header files from OpenCV
 #include <opencv2/highgui/highgui.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
+#include <numeric> 
 
 int32_t main(int32_t argc, char **argv) {
     int32_t retCode{1};
@@ -108,19 +109,23 @@ int32_t main(int32_t argc, char **argv) {
                 std::vector<std::vector<cv::Point>> lower_half_conts; // Contours in the lower half
                 int lower_half_start_y = img.rows / 2;
 
+                int centerXOfFrame = WIDTH / 2;
+                
+                std::vector<int> coneCentersX;  // Collects all cone center X values (blue and yellow)
+
                 for (const auto& cont : blueConts) {
                     cv::Rect boundingBox = cv::boundingRect(cont);
                     int y = boundingBox.y;
 
                     // Check if the bounding box starts in the lower half
                     if (y >= lower_half_start_y) {
-                        lower_half_conts.push_back(cont); // Add to the new vector
+                        lower_half_conts.push_back(cont);
                         if (cv::contourArea(cont) > 50) {
-                            cv::rectangle(img, boundingBox, cv::Scalar(255, 0, 0), 2); // Draw on the original image
-                            cv::putText(img, "Blue", boundingBox.tl(), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(255, 0, 0), 1);
+                            cv::rectangle(img, boundingBox, cv::Scalar(255, 0, 0), 2);
+                            cv::putText(img, "Blue", boundingBox.tl(), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(0, 255, 0), 1);
 
-                            int centerBlueBox = boundingBox.x +boundingBox.width/2;
-                            std::cout << "[Blue Cone] Center X = " << centerBlueBox  << std::endl;
+                            int centerBlueBox = boundingBox.x + boundingBox.width / 2;
+                            coneCentersX.push_back(centerBlueBox);
                         }
                     }
                 }
@@ -133,11 +138,11 @@ int32_t main(int32_t argc, char **argv) {
                     if (y >= lower_half_start_y) {
                         lower_half_conts.push_back(cont); // Add to the new vector
                         if (cv::contourArea(cont) > 50) {
-                            cv::rectangle(img, boundingBox, cv::Scalar(0, 255, 255), 2); // Draw on the original image
+                            cv::rectangle(img, boundingBox, cv::Scalar(0, 255, 255), 2);
                             cv::putText(img, "Yellow", boundingBox.tl(), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(0, 255, 255), 1);
 
-                            int centerYellowBox = boundingBox.x +boundingBox.width/2;
-                            std::cout << "[Yellow Cone] Center X = " << centerYellowBox  << std::endl;
+                            int centerYellowBox = boundingBox.x + boundingBox.width / 2;
+                            coneCentersX.push_back(centerYellowBox);
                         }
                     }
                 }
@@ -147,7 +152,6 @@ int32_t main(int32_t argc, char **argv) {
                     std::cout << "main: groundSteering = " << gsr.groundSteering() << std::endl;
                 }
 
-                // Display image on your screen.
                 if (VERBOSE) {
                     cv::imshow(sharedMemory->name().c_str(), img);
                     cv::waitKey(1);
