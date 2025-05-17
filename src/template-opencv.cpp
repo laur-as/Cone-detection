@@ -24,9 +24,17 @@
 #include <opencv2/highgui/highgui.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
 #include <numeric> 
+#include <fstream> 
 
 int32_t main(int32_t argc, char **argv) {
     int32_t retCode{1};
+    std::ofstream logFile("/tmp/steering_log.csv");     
+    if (!logFile.is_open()) {
+        std::cerr << "ERROR: Couldn't open log file!" << std::endl;
+        return 1;
+    }
+    logFile << "ComputedSteering,ActualSteering,AccuracyPercent\n";
+
     // Parse the command line parameters as we require the user to specify some mandatory information on startup.
     auto commandlineArguments = cluon::getCommandlineArguments(argc, argv);
     if ( (0 == commandlineArguments.count("cid")) ||
@@ -199,5 +207,7 @@ int32_t main(int32_t argc, char **argv) {
         }
         retCode = 0;
     }
+    logFile.close();
+
     return retCode;
 }
