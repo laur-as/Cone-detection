@@ -118,6 +118,9 @@ int32_t main(int32_t argc, char **argv) {
                         if (cv::contourArea(cont) > 50) {
                             cv::rectangle(img, boundingBox, cv::Scalar(255, 0, 0), 2); // Draw on the original image
                             cv::putText(img, "Blue", boundingBox.tl(), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(255, 0, 0), 1);
+
+                            int centerBlueBox = boundingBox.x +boundingBox.width/2;
+                            std::cout << "[Blue Cone] Center X = " << centerBlueBox  << std::endl;
                         }
                     }
                 }
