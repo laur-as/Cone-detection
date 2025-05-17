@@ -76,7 +76,6 @@ int32_t main(int32_t argc, char **argv) {
                 cv::Mat blueConesMask; // Data structure to store image with blue cones
                 cv::Mat yellowConesMask; // Data structure to store image with yellow cones
 
-
                 // Wait for a notification of a new frame.
                 sharedMemory->wait();
                 // Lock the shared memory.
@@ -145,6 +144,30 @@ int32_t main(int32_t argc, char **argv) {
                             coneCentersX.push_back(centerYellowBox);
                         }
                     }
+                }
+
+                if (!coneCentersX.empty()) {
+                    int sumX = std::accumulate(coneCentersX.begin(), coneCentersX.end(), 0);
+                    int avgX = sumX / coneCentersX.size();
+                    int avgDistance = avgX - centerXOfFrame;
+
+                    float normalized = -static_cast<float>(avgDistance) / static_cast<float>(WIDTH / 2);
+                    float steeringValue = std::max(-0.3f, std::min(0.3f, normalized * 0.3f));
+
+                    float actualSteering;
+                    {
+                        std::lock_guard<std::mutex> lck(gsrMutex);
+                        actualSteering = gsr.groundSteering();
+                        std::cout << "[Comparison] Computed steering: " << steeringValue 
+                                << " vs Received (main) = " << actualSteering << std::endl;
+                    }
+
+                    float error = std::abs(steeringValue - actualSteering);
+                    float accuracyPercent = (1.0f - (error / 0.6f)) * 100.0f;
+
+                    std::cout << "[Average Cone Center] X = " << avgX 
+                            << ", Distance to center = " << avgDistance 
+                            << ", Steering value = " << steeringValue << std::endl;
                 }
 
                 {
