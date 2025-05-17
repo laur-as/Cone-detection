@@ -19,14 +19,16 @@
 #include "cluon-complete.hpp"
 
 // Include the OpenDLV Standard Message Set that contains messages that are usually exchanged for automotive or robotic applications
-
 #include "opendlv-standard-message-set.hpp"
 
 // Include the GUI and image processing header files from OpenCV
 #include <opencv2/highgui/highgui.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
 
-
+// Additional includes for CSV logging and timestamp
+#include <fstream>
+#include <chrono>
+#include <mutex>
 
 int32_t main(int32_t argc, char **argv) {
     int32_t retCode{1};
@@ -45,26 +47,31 @@ int32_t main(int32_t argc, char **argv) {
         std::cerr << "Example: " << argv[0] << " --cid=253 --name=img --width=640 --height=480 --verbose" << std::endl;
     }
     else {
-        // Extract the values from the command line parameters
+        // extract values
         const std::string NAME{commandlineArguments["name"]};
         const uint32_t WIDTH{static_cast<uint32_t>(std::stoi(commandlineArguments["width"]))};
         const uint32_t HEIGHT{static_cast<uint32_t>(std::stoi(commandlineArguments["height"]))};
         const bool VERBOSE{commandlineArguments.count("verbose") != 0};
 
-        // Attach to the shared memory.
+        // open CSV file for inserting steering wheel angle and cone information
+        std::ofstream csvFile("steering_log.csv");
+        if (!csvFile.is_open()) {
+            std::cerr << "Failed to open CSV file for writing" << std::endl;
+            return 1;
+        }
+        csvFile << "timestamp,color,x_pos,steering_angle\n";
+
+        // Attach to the shared memory
         std::unique_ptr<cluon::SharedMemory> sharedMemory{new cluon::SharedMemory{NAME}};
         if (sharedMemory && sharedMemory->valid()) {
             std::clog << argv[0] << ": Attached to shared memory '" << sharedMemory->name() << " (" << sharedMemory->size() << " bytes)." << std::endl;
 
-            // Interface to a running OpenDaVINCI session where network messages are exchanged.
-            // The instance od4 allows you to send and receive messages.
+            // Interface to a running OpenDaVINCI session where network messages are exchanged
             cluon::OD4Session od4{static_cast<uint16_t>(std::stoi(commandlineArguments["cid"]))};
 
             opendlv::proxy::GroundSteeringRequest gsr;
             std::mutex gsrMutex;
             auto onGroundSteeringRequest = [&gsr, &gsrMutex](cluon::data::Envelope &&env){
-                // The envelope data structure provide further details, such as sampleTimePoint as shown in this test case:
-                // https://github.com/chrberger/libcluon/blob/master/libcluon/testsuites/TestEnvelopeConverter.cpp#L31-L40
                 std::lock_guard<std::mutex> lck(gsrMutex);
                 gsr = cluon::extractMessage<opendlv::proxy::GroundSteeringRequest>(std::move(env));
                 std::cout << "lambda: groundSteering = " << gsr.groundSteering() << std::endl;
@@ -72,22 +79,21 @@ int32_t main(int32_t argc, char **argv) {
 
             od4.dataTrigger(opendlv::proxy::GroundSteeringRequest::ID(), onGroundSteeringRequest);
 
-            // Endless loop; end the program by pressing Ctrl-C.
+            // Endless loop; end the program by pressing Ctrl-C
             while (od4.isRunning()) {
                 cv::Mat img; // Data structure to hold an image.
                 cv::Mat hsv_img; // Data structure to store hsv img
                 cv::Mat blueConesMask; // Data structure to store image with blue cones
                 cv::Mat yellowConesMask; //data structure to store image with yellow cones
 
-                // Wait for a notification of a new frame.
+                // Wait for a notification of a new frame
                 sharedMemory->wait();
-                // Lock the shared memory.
+                // Lock the shared memory
                 sharedMemory->lock();
                 {
                     cv::Mat wrapped(HEIGHT, WIDTH, CV_8UC4, sharedMemory->data());
                     img = wrapped.clone();
                 }
-
                 sharedMemory->unlock();
 
                 cv::cvtColor(img, hsv_img, cv::COLOR_BGR2HSV); // Convert image to HSV space
@@ -95,55 +101,63 @@ int32_t main(int32_t argc, char **argv) {
                 inRange(hsv_img, cv::Scalar(100, 100, 50), cv::Scalar(130, 255, 255), blueConesMask); // Scalar: H, S, V - min Scalar2: H, S, V - max
                 inRange(hsv_img, cv::Scalar(20, 100, 100), cv::Scalar(30, 255, 255), yellowConesMask); // Scalar: H, S, V - min Scalar2: H, S, V - max
 
+                std::vector<std::vector<cv::Point>> blueConts; // contours for blue cones
+                cv::findContours(blueConesMask, blueConts, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
 
-                std::vector<std::vector<cv::Point>> conts; // Contours vectors
-                cv::findContours(blueConesMask, conts, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
-                cv::Mat img_conts = img.clone();
-                cv::drawContours(img_conts, conts, -1, cv::Scalar(0, 255, 0), 3); // Draw contours
+                std::vector<std::vector<cv::Point>> yellowConts; // contours for yellow cones
+                cv::findContours(yellowConesMask, yellowConts, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
 
-                // Drawing on frame
-                cv::rectangle(img, cv::Point(0, 240), cv::Point(640, 480), cv::Scalar(0,0,255), 2);
-
-                //yellow block draw
-                std::vector<std::vector<cv::Point>> yellow_conts;
-                cv::findContours(yellowConesMask, yellow_conts, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
-
-                for (const auto& cont : yellow_conts) {
-                cv::Rect boundingBox = cv::boundingRect(cont);
-                if (boundingBox.y >= img.rows / 2 && cv::contourArea(cont) > 50) {
-                cv::rectangle(img, boundingBox, cv::Scalar(0, 255, 255), 2); // Yellow bounding box
-                }
+                // get current steering angle 
+                float steeringAngle = 0.0f;
+                {
+                    std::lock_guard<std::mutex> lck(gsrMutex);
+                    steeringAngle = gsr.groundSteering();
                 }
 
-                std::vector<std::vector<cv::Point>> lower_half_conts; // Contours in the lower half
-                int lower_half_start_y = img.rows / 2;
+                // retrieve timestamp in milliseconds since epoch
+                int64_t timestamp = std::chrono::duration_cast<std::chrono::milliseconds>(
+                    std::chrono::system_clock::now().time_since_epoch()).count();
 
-                for (const auto& cont : conts) {
+                // get blue cones in lower half with area > 50 and draw boxes for them
+                for (const auto& cont : blueConts) {
                     cv::Rect boundingBox = cv::boundingRect(cont);
-                    int y = boundingBox.y;
-
-                    // Check if the bounding box starts in the lower half
-                    if (y >= lower_half_start_y) {
-                        lower_half_conts.push_back(cont); // Add to the new vector
-                        if (cv::contourArea(cont) > 50) {
-                            cv::rectangle(img, boundingBox, cv::Scalar(0, 255, 0), 2); // Draw on the original image
+                    if (boundingBox.y >= img.rows / 2 && cv::contourArea(cont) > 50) {
+                        int coneXPos = boundingBox.x + boundingBox.width / 2;
+                        csvFile << timestamp << ",blue," << coneXPos << "," << steeringAngle << "\n";
+                        if (VERBOSE) {
+                            std::cout << "blue cone position x=" << coneXPos << ", steering=" << steeringAngle << std::endl;
                         }
+                        cv::rectangle(img, boundingBox, cv::Scalar(255, 0, 0), 2);
                     }
                 }
 
-                {
-                    std::lock_guard<std::mutex> lck(gsrMutex);
-                    std::cout << "main: groundSteering = " << gsr.groundSteering() << std::endl;
+                // get yellow cones in lower half with area > 50 and draw boxes
+                for (const auto& cont : yellowConts) {
+                    cv::Rect boundingBox = cv::boundingRect(cont);
+                    if (boundingBox.y >= img.rows / 2 && cv::contourArea(cont) > 50) {
+                        int coneXPos = boundingBox.x + boundingBox.width / 2;
+                        csvFile << timestamp << ",yellow," << coneXPos << "," << steeringAngle << "\n";
+                        if (VERBOSE) {
+                            std::cout << "yellow cone position x=" << coneXPos << ", steering=" << steeringAngle << std::endl;
+                        }
+                        cv::rectangle(img, boundingBox, cv::Scalar(0, 255, 255), 2);
+                    }
                 }
 
-                // Display image on your screen.
+                csvFile.flush();
+
                 if (VERBOSE) {
                     cv::imshow(sharedMemory->name().c_str(), img);
                     cv::waitKey(1);
                 }
             }
+
+            csvFile.close();
+            retCode = 0;
         }
-        retCode = 0;
+        else {
+            std::cerr << argv[0] << ": Shared memory not valid" << std::endl;
+        }
     }
     return retCode;
 }
