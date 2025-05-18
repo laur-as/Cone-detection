@@ -34,6 +34,9 @@ int32_t main(int32_t argc, char **argv) {
         return 1;
     }
     logFile << "ComputedSteering,ActualSteering,AccuracyPercent\n";
+    int totalPredictions = 0;
+    int incorrectPredictions = 0;
+
 
     // Parse the command line parameters as we require the user to specify some mandatory information on startup.
     auto commandlineArguments = cluon::getCommandlineArguments(argc, argv);
@@ -79,6 +82,7 @@ int32_t main(int32_t argc, char **argv) {
 
             // Endless loop; end the program by pressing Ctrl-C.
             while (od4.isRunning()) {
+
                 cv::Mat img; // Data structure to hold an image.
                 cv::Mat hsv_img; // Data structure to store hsv img
                 cv::Mat blueConesMask; // Data structure to store image with blue cones
@@ -185,12 +189,15 @@ int32_t main(int32_t argc, char **argv) {
                     float error = std::abs(steeringValue - actualSteering);
                     float accuracyPercent = 0.0f;
 
+                    totalPredictions++;
+
                     if (error <= 0.09f) {
                         accuracyPercent = 100.0f;
                     } else {
                         float adjustedError = error - 0.09f;
                         accuracyPercent = (1.0f - (adjustedError / (0.3f - 0.09f))) * 100.0f;
                         accuracyPercent = std::max(0.0f, std::min(100.0f, accuracyPercent));
+                        incorrectPredictions++;
                     }
 
                     std::cout << "[Accuracy] Match = " << accuracyPercent << "%" << std::endl;
@@ -227,6 +234,12 @@ int32_t main(int32_t argc, char **argv) {
         }
         retCode = 0;
     }
+    if (totalPredictions > 0) {
+        float wrongPercent = (static_cast<float>(incorrectPredictions) / totalPredictions) * 100.0f;
+        float rightPercent = 100.0f - wrongPercent;
+        std::cout << "[SUMMARY] Correct Predictions: " << rightPercent << "% of " << totalPredictions << " total predictions.\n";
+    }
+
     logFile.close();
 
     return retCode;
