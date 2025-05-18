@@ -36,7 +36,7 @@ void setupOD4Triggers() {
         [this](cluon::data::Envelope &&env) {
             auto gsr = cluon::extractMessage<opendlv::proxy::GroundSteeringRequest>(std::move(env));
             // Process ground steering request if needed
-            // (In the original code, this was just stored but not used)
+            
         });
     
     // Set up trigger for voltage readings (IR sensors)

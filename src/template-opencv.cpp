@@ -55,51 +55,20 @@ int32_t main(int32_t argc, char **argv) {
         std::cerr << "         --height: height of the frame" << std::endl;
         std::cerr << "Example: " << argv[0] << " --cid=253 --name=img --width=640 --height=480 --verbose" << std::endl;
     } else {
+        try{
         // Extract command line parameters
         const std::string NAME{commandlineArguments["name"]};
         const uint32_t WIDTH{static_cast<uint32_t>(std::stoi(commandlineArguments["width"]))};
         const uint32_t HEIGHT{static_cast<uint32_t>(std::stoi(commandlineArguments["height"]))};
         const bool VERBOSE{commandlineArguments.count("verbose") != 0};
-        
-               // Create shared memory area for accessing the camera image
-               cluon::SharedMemoryMemoryResource sharedMemory(NAME);
-               if (!sharedMemory.isValid()) {
-                   std::cerr << "Invalid shared memory." << std::endl;
-                   return 1;
-               }
-       
-               // Create OpenCV matrix to hold the image
-               cv::Mat img(HEIGHT, WIDTH, CV_8UC4);
-               ImageProcessor processor;
-               DirectionDetector directionDetector;
-       
-               while (true) {
-                   if (sharedMemory.lock()) {
-                       std::memcpy(img.data, sharedMemory.getMemory(), WIDTH * HEIGHT * 4);
-                       sharedMemory.unlock();
-       
-                       cv::Mat bgrImg;
-                       cv::cvtColor(img, bgrImg, cv::COLOR_BGRA2BGR);
-       
-                       processor.processImage(bgrImg);
-                       const cv::Rect& blueRect = processor.getLargestBlueRect();
-                       const cv::Rect& yellowRect = processor.getLargestYellowRect();
-       
-                       directionDetector.updateDirection(blueRect, yellowRect);
-       
-                       cv::imshow("Processed Image", processor.getProcessedImage());
-       
-                       if (directionDetector.isDirectionEstablished()) {
-                           std::cout << "Direction: " << directionDetector.getTrackDirection() << std::endl;
-                       }
-       
-                       if (cv::waitKey(1) == 27) { // ESC to quit
-                           break;
-                       }
-                   }
-               }
+        SteeringApplication app(od4, NAME, WIDTH, HEIGHT, VERBOSE);
+        app.run();  
+
         retCode = 0;
+    } catch (const std::exception& e) {
+        std::cerr << "Exception: " << e.what() << std::endl;
     }
-    
+}
+
     return retCode;
 }
