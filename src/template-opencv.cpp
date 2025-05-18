@@ -73,6 +73,9 @@ int32_t main(int32_t argc, char **argv) {
 
             od4.dataTrigger(opendlv::proxy::GroundSteeringRequest::ID(), onGroundSteeringRequest);
 
+    float totalCorrectness = 0.0f;
+int frameCount = 0;
+
             // Endless loop; end the program by pressing Ctrl-C
             while (od4.isRunning()) {
                 cv::Mat img; // Data structure to hold an image.
@@ -93,7 +96,7 @@ int32_t main(int32_t argc, char **argv) {
                 cv::cvtColor(img, hsv_img, cv::COLOR_BGR2HSV); // Convert image to HSV space
 
                 inRange(hsv_img, cv::Scalar(100, 100, 50), cv::Scalar(130, 255, 255), blueConesMask); // Scalar: H, S, V - min Scalar2: H, S, V - max
-                inRange(hsv_img, cv::Scalar(20, 100, 100), cv::Scalar(30, 255, 255), yellowConesMask); // Scalar: H, S, V - min Scalar2: H, S, V - max
+                inRange(hsv_img, cv::Scalar(15, 80, 80), cv::Scalar(40, 255, 255), yellowConesMask);
 
                 std::vector<std::vector<cv::Point>> blueConts; // contours for blue cones
                 cv::findContours(blueConesMask, blueConts, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
@@ -139,8 +142,8 @@ int32_t main(int32_t argc, char **argv) {
                         cv::rectangle(img, boundingBox, cv::Scalar(0, 255, 255), 2);
                     }
                 }
-                float newSteeringAngle = steeringAngle; // default fallback value
-float correctness = 0.0f; // declare here to use it below
+                float newSteeringAngle = 0.0f; // default new steering wheel angle value
+                float correctness = 0.0f; // declare value of correctness until new value is declared
 
 if (!blueXPositions.empty() && !yellowXPositions.empty()) {
     float avgBlueX = std::accumulate(blueXPositions.begin(), blueXPositions.end(), 0.0f) / blueXPositions.size();
@@ -158,7 +161,7 @@ if (!blueXPositions.empty() && !yellowXPositions.empty()) {
     else if (newSteeringAngle < -1.0f) newSteeringAngle = -1.0f;
 
     float diff = std::abs(newSteeringAngle - steeringAngle);
-    float maxDeviation = 2.0f;
+    float maxDeviation = 0.09f;
     correctness = 100.0f - (diff / maxDeviation) * 100.0f;
     if (correctness < 0.0f) correctness = 0.0f;
 
@@ -166,12 +169,20 @@ if (!blueXPositions.empty() && !yellowXPositions.empty()) {
     cmd.groundSteering(newSteeringAngle);
     od4.send(cmd);
 
-    if (VERBOSE) {
-        std::cout << "Steering sent: " << newSteeringAngle
-                  << " | Lambda: " << steeringAngle
-                  << " | Correctness: " << correctness << "%" << std::endl;
-    }
+    totalCorrectness += correctness;
+frameCount++;
+
+float avgCorrectness = totalCorrectness / static_cast<float>(frameCount);
+
+if (VERBOSE) {
+    std::cout << "Steering sent: " << newSteeringAngle
+              << " | Lambda: " << steeringAngle
+              << " | Correctness: " << correctness << "%"
+              << " | Avg Correctness: " << avgCorrectness << "%" << std::endl;
 }
+
+}
+
 
 
                 if (VERBOSE) {
