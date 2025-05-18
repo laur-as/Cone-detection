@@ -64,7 +64,11 @@ test-with-coverage:
     - cmake -DENABLE_COVERAGE=ON ../src
     - make
     - make test
-    - /app/template-opencv --cid="$TEST_CID" --name="$TEST_NAME" --width="$TEST_WIDTH" --height="$TEST_HEIGHT" # Run application with arguments
+
+    - opendlv-video-h264-decoder --cid="$TEST_CID" --name="$TEST_NAME" &
+    - sleep 3
+    - /app/template-opencv --cid="$TEST_CID" --name="$TEST_NAME" --width="$TEST_WIDTH" --height="$TEST_HEIGHT"
+
     - lcov --capture --directory . --output-file coverage.info
     - lcov --remove coverage.info '/usr/include/*' '/usr/lib/*' '*/catch.hpp' --output-file coverage.info
     - lcov --list coverage.info
