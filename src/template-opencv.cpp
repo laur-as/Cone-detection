@@ -29,6 +29,8 @@
 #include <fstream>
 #include <chrono>
 #include <mutex>
+#include <numeric>     // for std::accumulate
+#include <algorithm>
 
 int32_t main(int32_t argc, char **argv) {
     int32_t retCode{1};
@@ -52,14 +54,6 @@ int32_t main(int32_t argc, char **argv) {
         const uint32_t WIDTH{static_cast<uint32_t>(std::stoi(commandlineArguments["width"]))};
         const uint32_t HEIGHT{static_cast<uint32_t>(std::stoi(commandlineArguments["height"]))};
         const bool VERBOSE{commandlineArguments.count("verbose") != 0};
-
-        // open CSV file for inserting steering wheel angle and cone information
-        std::ofstream csvFile("steering_log.csv");
-        if (!csvFile.is_open()) {
-            std::cerr << "Failed to open CSV file for writing" << std::endl;
-            return 1;
-        }
-        csvFile << "timestamp,color,x_pos,steering_angle\n";
 
         // Attach to the shared memory
         std::unique_ptr<cluon::SharedMemory> sharedMemory{new cluon::SharedMemory{NAME}};
@@ -117,13 +111,15 @@ int32_t main(int32_t argc, char **argv) {
                 // retrieve timestamp in milliseconds since epoch
                 int64_t timestamp = std::chrono::duration_cast<std::chrono::milliseconds>(
                     std::chrono::system_clock::now().time_since_epoch()).count();
+                    std::vector<int> blueXPositions;
+                    std::vector<int> yellowXPositions;
 
                 // get blue cones in lower half with area > 50 and draw boxes for them
                 for (const auto& cont : blueConts) {
                     cv::Rect boundingBox = cv::boundingRect(cont);
                     if (boundingBox.y >= img.rows / 2 && cv::contourArea(cont) > 50) {
                         int coneXPos = boundingBox.x + boundingBox.width / 2;
-                        csvFile << timestamp << ",blue," << coneXPos << "," << steeringAngle << "\n";
+                        blueXPositions.push_back(coneXPos);
                         if (VERBOSE) {
                             std::cout << "blue cone position x=" << coneXPos << ", steering=" << steeringAngle << std::endl;
                         }
@@ -136,23 +132,53 @@ int32_t main(int32_t argc, char **argv) {
                     cv::Rect boundingBox = cv::boundingRect(cont);
                     if (boundingBox.y >= img.rows / 2 && cv::contourArea(cont) > 50) {
                         int coneXPos = boundingBox.x + boundingBox.width / 2;
-                        csvFile << timestamp << ",yellow," << coneXPos << "," << steeringAngle << "\n";
+                        yellowXPositions.push_back(coneXPos);
                         if (VERBOSE) {
                             std::cout << "yellow cone position x=" << coneXPos << ", steering=" << steeringAngle << std::endl;
                         }
                         cv::rectangle(img, boundingBox, cv::Scalar(0, 255, 255), 2);
                     }
                 }
+                float newSteeringAngle = steeringAngle; // default fallback value
+float correctness = 0.0f; // declare here to use it below
 
-                csvFile.flush();
+if (!blueXPositions.empty() && !yellowXPositions.empty()) {
+    float avgBlueX = std::accumulate(blueXPositions.begin(), blueXPositions.end(), 0.0f) / blueXPositions.size();
+    float avgYellowX = std::accumulate(yellowXPositions.begin(), yellowXPositions.end(), 0.0f) / yellowXPositions.size();
+
+    float laneCenterX = (avgBlueX + avgYellowX) / 2.0f;
+    float imageCenterX = static_cast<float>(img.cols) / 2.0f;
+    float error = laneCenterX - imageCenterX;
+    float normalizedError = error / imageCenterX;
+
+    float Kp = 0.5f;
+    newSteeringAngle = Kp * normalizedError;
+
+    if (newSteeringAngle > 1.0f) newSteeringAngle = 1.0f;
+    else if (newSteeringAngle < -1.0f) newSteeringAngle = -1.0f;
+
+    float diff = std::abs(newSteeringAngle - steeringAngle);
+    float maxDeviation = 2.0f;
+    correctness = 100.0f - (diff / maxDeviation) * 100.0f;
+    if (correctness < 0.0f) correctness = 0.0f;
+
+    opendlv::proxy::GroundSteeringRequest cmd;
+    cmd.groundSteering(newSteeringAngle);
+    od4.send(cmd);
+
+    if (VERBOSE) {
+        std::cout << "Steering sent: " << newSteeringAngle
+                  << " | Lambda: " << steeringAngle
+                  << " | Correctness: " << correctness << "%" << std::endl;
+    }
+}
+
 
                 if (VERBOSE) {
                     cv::imshow(sharedMemory->name().c_str(), img);
                     cv::waitKey(1);
                 }
             }
-
-            csvFile.close();
             retCode = 0;
         }
         else {
