@@ -118,13 +118,14 @@ int32_t main(int32_t argc, char **argv) {
 
                 int centerXOfFrame = WIDTH / 2;
                 
-                std::vector<int> coneCentersX;  // Collects all cone center X values (blue and yellow)
+                std::vector<int> blueConeCentersX;  // Collects all cone center X values (blue)
+                std::vector<int> yellowConeCentersX;  // Collects all cone center X values (yellow)
+
 
                 for (const auto& cont : blueConts) {
                     cv::Rect boundingBox = cv::boundingRect(cont);
                     int y = boundingBox.y;
 
-                    // Check if the bounding box starts in the lower half
                     if (y >= lower_half_start_y) {
                         lower_half_conts.push_back(cont);
                         if (cv::contourArea(cont) > 50) {
@@ -132,7 +133,7 @@ int32_t main(int32_t argc, char **argv) {
                             cv::putText(img, "Blue", boundingBox.tl(), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(0, 255, 0), 1);
 
                             int centerBlueBox = boundingBox.x + boundingBox.width / 2;
-                            coneCentersX.push_back(centerBlueBox);
+                            blueConeCentersX.push_back(centerBlueBox);
                         }
                     }
                 }
@@ -141,26 +142,37 @@ int32_t main(int32_t argc, char **argv) {
                     cv::Rect boundingBox = cv::boundingRect(cont);
                     int y = boundingBox.y;
 
-                    // Check if the bounding box starts in the lower half
                     if (y >= lower_half_start_y) {
-                        lower_half_conts.push_back(cont); // Add to the new vector
+                        lower_half_conts.push_back(cont);
                         if (cv::contourArea(cont) > 50) {
                             cv::rectangle(img, boundingBox, cv::Scalar(0, 255, 255), 2);
                             cv::putText(img, "Yellow", boundingBox.tl(), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(0, 255, 255), 1);
 
                             int centerYellowBox = boundingBox.x + boundingBox.width / 2;
-                            coneCentersX.push_back(centerYellowBox);
+                            yellowConeCentersX.push_back(centerYellowBox);
                         }
                     }
                 }
 
-                if (!coneCentersX.empty()) {
-                    int sumX = std::accumulate(coneCentersX.begin(), coneCentersX.end(), 0);
-                    int avgX = sumX / coneCentersX.size();
-                    int avgDistance = avgX - centerXOfFrame;
+                int avgBlueX = !blueConeCentersX.empty() ? std::accumulate(blueConeCentersX.begin(), blueConeCentersX.end(), 0) / blueConeCentersX.size() : -1;
+                int avgYellowX = !yellowConeCentersX.empty() ? std::accumulate(yellowConeCentersX.begin(), yellowConeCentersX.end(), 0) / yellowConeCentersX.size() : -1;
 
+
+                int centerXOfLane = -1;
+                if (avgBlueX != -1 && avgYellowX != -1) {
+                    centerXOfLane = (avgBlueX + avgYellowX) / 2;
+                } else if (avgBlueX != -1) {
+                    centerXOfLane = avgBlueX - WIDTH / 4; // adjust constant as needed
+                } else if (avgYellowX != -1) {
+                    centerXOfLane = avgYellowX + WIDTH / 4;
+                } else {
+                    centerXOfLane = WIDTH / 2;
+}
+
+                if (centerXOfLane != -1) {
+                    int avgDistance = centerXOfLane - (WIDTH / 2);
                     float normalized = -static_cast<float>(avgDistance) / static_cast<float>(WIDTH / 2);
-                    float steeringValue = std::max(-0.3f, std::min(0.3f, normalized * 0.3f));
+                    float steeringValue = std::max(-0.3f, std::min(0.3f, normalized));
 
                     float actualSteering;
                     {
@@ -171,8 +183,16 @@ int32_t main(int32_t argc, char **argv) {
                     }
 
                     float error = std::abs(steeringValue - actualSteering);
-                    float accuracyPercent = (1.0f - (error / 0.6f)) * 100.0f;
-                    accuracyPercent = std::max(0.0f, std::min(100.0f, accuracyPercent));
+                    float accuracyPercent = 0.0f;
+
+                    if (error <= 0.09f) {
+                        accuracyPercent = 100.0f;
+                    } else {
+                        float adjustedError = error - 0.09f;
+                        accuracyPercent = (1.0f - (adjustedError / (0.3f - 0.09f))) * 100.0f;
+                        accuracyPercent = std::max(0.0f, std::min(100.0f, accuracyPercent));
+                    }
+
                     std::cout << "[Accuracy] Match = " << accuracyPercent << "%" << std::endl;
 
                     if (logFile.is_open()) {
@@ -181,13 +201,13 @@ int32_t main(int32_t argc, char **argv) {
                                 << accuracyPercent << "\n";
                     }
 
-                    std::cout << "[Average Cone Center] X = " << avgX 
+                    std::cout << "[Lane Center] X = " << centerXOfLane 
                             << ", Distance to center = " << avgDistance 
                             << ", Steering value = " << steeringValue << std::endl;
 
-                    if (steeringValue < -0.05f) {
+                    if (steeringValue < -0.09f) {
                         std::cout << "Steer LEFT" << std::endl;
-                    } else if (steeringValue > 0.05f) {
+                    } else if (steeringValue > 0.09f) {
                         std::cout << "Steer RIGHT" << std::endl;
                     } else {
                         std::cout << "Go STRAIGHT" << std::endl;
