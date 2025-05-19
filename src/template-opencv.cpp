@@ -14,19 +14,14 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-
-// Include the single-file, header-only middleware libcluon to create high-performance microservices
 #include "cluon-complete.hpp"
-// Include the OpenDLV Standard Message Set that contains messages that are usually exchanged for automotive or robotic applications
 #include "opendlv-standard-message-set.hpp"
-
-// Include the GUI and image processing header files from OpenCV
 #include <opencv2/highgui/highgui.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
+#include <cmath>
 
 int32_t main(int32_t argc, char **argv) {
     int32_t retCode{1};
-    // Parse the command line parameters as we require the user to specify some mandatory information on startup.
     auto commandlineArguments = cluon::getCommandlineArguments(argc, argv);
     if ( (0 == commandlineArguments.count("cid")) ||
          (0 == commandlineArguments.count("name")) ||
@@ -63,10 +58,13 @@ int32_t main(int32_t argc, char **argv) {
                 // https://github.com/chrberger/libcluon/blob/master/libcluon/testsuites/TestEnvelopeConverter.cpp#L31-L40
                 std::lock_guard<std::mutex> lck(gsrMutex);
                 gsr = cluon::extractMessage<opendlv::proxy::GroundSteeringRequest>(std::move(env));
-                std::cout << "lambda: groundSteering = " << gsr.groundSteering() << std::endl;
+                //std::cout << "lambda: groundSteering = " << gsr.groundSteering() << std::endl;
             };
 
             od4.dataTrigger(opendlv::proxy::GroundSteeringRequest::ID(), onGroundSteeringRequest);
+
+            float lateral_offset_gain = -0.5f;
+            float angle_gain = -0.2f;
 
             // Endless loop; end the program by pressing Ctrl-C.
             while (od4.isRunning()) {
@@ -80,14 +78,16 @@ int32_t main(int32_t argc, char **argv) {
                 // Lock the shared memory.
                 sharedMemory->lock();
                 {
-                    cv::Mat wrapped(HEIGHT, WIDTH, CV_8UC4, sharedMemory->data());
-                    img = wrapped.clone();
+                cv::Mat wrapped(HEIGHT, WIDTH, CV_8UC4, sharedMemory->data());
+                img = wrapped.clone();
                 }
 
+                std::pair<bool, cluon::data::TimeStamp> pair = sharedMemory->getTimeStamp();
+                cluon::data::TimeStamp sampleT = pair.second;
+                int64_t tStamp = cluon::time::toMicroseconds(sampleT);
                 sharedMemory->unlock();
 
                 cv::cvtColor(img, hsv_img, cv::COLOR_BGR2HSV); // Convert image to HSV space
-
                 inRange(hsv_img, cv::Scalar(100, 100, 50), cv::Scalar(130, 255, 255), blueConesMask); // Scalar: H, S, V - min Scalar2: H, S, V - max
                 inRange(hsv_img, cv::Scalar(20, 100, 100), cv::Scalar(30, 255, 255), yellowConesMask); // Scalar: H, S, V - min Scalar2: H, S, V - max
 
@@ -96,44 +96,72 @@ int32_t main(int32_t argc, char **argv) {
                 cv::findContours(blueConesMask, blueContours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
                 cv::findContours(yellowConesMask, yellowContours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
 
-                cv::Mat img_contours = img.clone();
-                cv::drawContours(img_contours, blueContours, -1, cv::Scalar(255, 0, 0), 2);
-                cv::drawContours(img_contours, yellowContours, -1, cv::Scalar(0, 255, 255), 2);
-
                 int lower_half_start_y = img.rows / 2;
-                // Store lower-half contours
-                std::vector<std::vector<cv::Point>> lower_half_blue_conts;
-                std::vector<std::vector<cv::Point>> lower_half_yellow_conts;
+                std::vector<cv::Point2f> lower_half_blue_centers;
+                std::vector<cv::Point2f> lower_half_yellow_centers;
 
-                // Process blue contours
-                for (const auto& cont : blueContours) {
+                // Process blue contours in the lower half
+                for (const auto &cont : blueContours) {
                     cv::Rect boundingBox = cv::boundingRect(cont);
-                    int y = boundingBox.y;
-
-                    if (y >= lower_half_start_y) {
-                        lower_half_blue_conts.push_back(cont);
-                        if (cv::contourArea(cont) > 50) {
-                            cv::rectangle(img, boundingBox, cv::Scalar(255, 0, 0), 2); // Blue box
+                    if (boundingBox.y >= lower_half_start_y && cv::contourArea(cont) > 50) {
+                        cv::Moments moments = cv::moments(cont);
+                        if (moments.m00 != 0) {
+                        cv::Point2f center(moments.m10 / moments.m00, moments.m01 / moments.m00);
+                        lower_half_blue_centers.push_back(center);
+                        cv::circle(img, center, 5, cv::Scalar(255, 0, 0), -1); // Mark center
+                        cv::rectangle(img, boundingBox, cv::Scalar(255, 0, 0), 2); // Blue box
                         }
                     }
                 }
 
-                // Process yellow contours
-                for (const auto& cont : yellowContours) {
+                // Process yellow contours in the lower half
+                for (const auto &cont : yellowContours) {
                     cv::Rect boundingBox = cv::boundingRect(cont);
-                    int y = boundingBox.y;
-
-                    if (y >= lower_half_start_y) {
-                        lower_half_yellow_conts.push_back(cont);
-                        if (cv::contourArea(cont) > 50) {
-                            cv::rectangle(img, boundingBox, cv::Scalar(0, 255, 255), 2); // Yellow box
+                    if (boundingBox.y >= lower_half_start_y && cv::contourArea(cont) > 50) {
+                        cv::Moments moments = cv::moments(cont);
+                        if (moments.m00 != 0) {
+                        cv::Point2f center(moments.m10 / moments.m00, moments.m01 / moments.m00);
+                        lower_half_yellow_centers.push_back(center);
+                        cv::circle(img, center, 5, cv::Scalar(0, 255, 255), -1); // Mark center
+                        cv::rectangle(img, boundingBox, cv::Scalar(0, 255, 255), 2); // Yellow box
                         }
                     }
                 }
 
-                {
-                    std::lock_guard<std::mutex> lck(gsrMutex);
-                    std::cout << "main: groundSteering = " << gsr.groundSteering() << std::endl;
+                float steering_angle = 0.0f;
+                if (!lower_half_blue_centers.empty() && !lower_half_yellow_centers.empty()) {
+                    float avg_blue_x = 0.0f;
+                    for (const auto &center : lower_half_blue_centers) {
+                        avg_blue_x += center.x;
+                    }
+                    avg_blue_x /= lower_half_blue_centers.size();
+
+                    float avg_yellow_x = 0.0f;
+                    for (const auto &center : lower_half_yellow_centers) {
+                        avg_yellow_x += center.x;
+                    }
+                    avg_yellow_x /= lower_half_yellow_centers.size();
+
+                    float track_center_x = (avg_blue_x + avg_yellow_x) / 2.0f;
+                    float lateral_offset = (track_center_x - WIDTH / 2.0f) / (WIDTH / 2.0f);
+                    float track_angle_error = (avg_yellow_x - avg_blue_x) / WIDTH;
+
+                    steering_angle = lateral_offset * lateral_offset_gain + track_angle_error * angle_gain;
+                    steering_angle = std::max(-1.0f, std::min(1.0f, steering_angle));
+
+                    {
+                        std::lock_guard<std::mutex> lck(gsrMutex);
+                        // std::cout << "lambda: " << gsr.groundSteering() << std::endl;
+                        std::cout << tStamp << ";" << steering_angle << std::endl;
+                        // std::cout << "------------------------------" << std::endl;
+                    }
+                } else {
+                    {
+                        std::lock_guard<std::mutex> lck(gsrMutex);
+                        // std::cout << "lambda: " << gsr.groundSteering() << std::endl;
+                        std::cout << tStamp << ";" << 0 << std::endl;
+                        // std::cout << "------------------------------" << std::endl;
+                    }
                 }
 
                 // Display image on your screen.
