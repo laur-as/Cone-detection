@@ -44,8 +44,22 @@ int32_t main(int32_t argc, char **argv) {
     cluon::OD4Session od4{static_cast<uint16_t>(std::stoi(cmdArgs["cid"]))};
 
     while (od4.isRunning()) {
+
+        cv::Mat img;
+
         sharedMemory->wait();
+
         sharedMemory->lock();
+            {
+                    // Copy the pixels from the shared memory into our own data structure.
+                    cv::Mat wrapped(HEIGHT, WIDTH, CV_8UC4, sharedMemory->data());
+                    img = wrapped.clone();
+                }
+                
+                std::pair<bool, cluon::data::TimeStamp> pair = sharedMemory->getTimeStamp();
+                cluon::data::TimeStamp sampleT = pair.second;
+                int64_t tStamp = cluon::time::toMicroseconds(sampleT);
+
         cv::Mat frameBGRA(HEIGHT, WIDTH, CV_8UC4, sharedMemory->data());
         cv::Mat frame = frameBGRA.clone();  // clone safely before unlock
         sharedMemory->unlock();
@@ -64,14 +78,7 @@ int32_t main(int32_t argc, char **argv) {
         at::Tensor output = model.forward({input}).toTensor();
         float prediction = output.item<float>();
 
-        // Get the sample time point
-        // The method returns a pair<bool, TimeStamp>, so we extract the TimeStamp part
-        auto timeStampPair = sharedMemory->getTimeStamp();
-        cluon::data::TimeStamp sampleTime = timeStampPair.second;
-        uint64_t microseconds = cluon::time::toMicroseconds(sampleTime);
-
-
-       std::cout << "group_01;" << microseconds << ";" << prediction << std::endl;
+       std::cout << "group_01;" << tStamp << ";" << prediction << std::endl;
     }
 
     return 0;
