@@ -68,7 +68,6 @@ int32_t main(int32_t argc, char **argv) {
             auto onGroundSteeringRequest = [&gsr, &gsrMutex](cluon::data::Envelope &&env){
                 std::lock_guard<std::mutex> lck(gsrMutex);
                 gsr = cluon::extractMessage<opendlv::proxy::GroundSteeringRequest>(std::move(env));
-                std::cout << "lambda: groundSteering = " << gsr.groundSteering() << std::endl;
             };
 
             od4.dataTrigger(opendlv::proxy::GroundSteeringRequest::ID(), onGroundSteeringRequest);
@@ -91,6 +90,11 @@ int frameCount = 0;
                     cv::Mat wrapped(HEIGHT, WIDTH, CV_8UC4, sharedMemory->data());
                     img = wrapped.clone();
                 }
+
+                std::pair<bool, cluon::data::TimeStamp> pair = sharedMemory->getTimeStamp();
+                cluon::data::TimeStamp sampleT = pair.second;
+                int64_t tStamp = cluon::time::toMicroseconds(sampleT);
+
                 sharedMemory->unlock();
 
                 cv::cvtColor(img, hsv_img, cv::COLOR_BGR2HSV); // Convert image to HSV space
@@ -104,7 +108,7 @@ int frameCount = 0;
                 std::vector<std::vector<cv::Point>> yellowConts; // contours for yellow cones
                 cv::findContours(yellowConesMask, yellowConts, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
 
-                // get current steering angle 
+                // get current steering angle
                 float steeringAngle = 0.0f;
                 {
                     std::lock_guard<std::mutex> lck(gsrMutex);
@@ -123,27 +127,21 @@ int frameCount = 0;
                     if (boundingBox.y >= img.rows / 2 && cv::contourArea(cont) > 50) {
                         int coneXPos = boundingBox.x + boundingBox.width / 2;
                         blueXPositions.push_back(coneXPos);
-                        if (VERBOSE) {
-                            std::cout << "blue cone position x=" << coneXPos << ", steering=" << steeringAngle << std::endl;
-                        }
                         cv::rectangle(img, boundingBox, cv::Scalar(255, 0, 0), 2);
                     }
                 }
 
-float newSteeringAngle = 0.0f; // default new steering wheel angle value
+                float newSteeringAngle = 0.0f; // default new steering wheel angle value
                 // get yellow cones in lower half with area > 50 and draw boxes
                 for (const auto& cont : yellowConts) {
                     cv::Rect boundingBox = cv::boundingRect(cont);
                     if (boundingBox.y >= img.rows / 2 && cv::contourArea(cont) > 50) {
                         int coneXPos = boundingBox.x + boundingBox.width / 2;
                         yellowXPositions.push_back(coneXPos);
-                        if (VERBOSE) {
-                            std::cout << "yellow cone position x=" << coneXPos << ", steering=" << newSteeringAngle << std::endl;
-                        }
                         cv::rectangle(img, boundingBox, cv::Scalar(0, 255, 255), 2);
                     }
                 }
-                
+
                 float correctness = 0.0f; // declare value of correctness until new value is declared
 
 if (!blueXPositions.empty() && !yellowXPositions.empty()) {
@@ -175,17 +173,10 @@ frameCount++;
 float avgCorrectness = totalCorrectness / static_cast<float>(frameCount);
 
 if (VERBOSE) {
-    std::cout << "Steering sent: " << newSteeringAngle
-              << " | Lambda: " << steeringAngle
-              << " | Avg Correctness: " << avgCorrectness << "%" << std::endl;
+    std::cout << "group_01;" << tStamp
+              << ";" << steeringAngle << std::endl;
 }
 
-}
-
-if (VERBOSE) {
-    cv::imshow("Blue Mask", blueConesMask);
-    cv::imshow("Yellow Mask", yellowConesMask);
-    cv::waitKey(1);
 }
 
                 if (VERBOSE) {
