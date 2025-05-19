@@ -100,7 +100,7 @@ int frameCount = 0;
                 cv::cvtColor(img, hsv_img, cv::COLOR_BGR2HSV); // Convert image to HSV space
 
                 inRange(hsv_img, cv::Scalar(100, 100, 50), cv::Scalar(130, 255, 255), blueConesMask); // Scalar: H, S, V - min Scalar2: H, S, V - max
-                inRange(hsv_img, cv::Scalar(15, 80, 80), cv::Scalar(40, 255, 255), yellowConesMask);
+                inRange(hsv_img, cv::Scalar(20, 100, 100), cv::Scalar(30, 255, 255), yellowConesMask); // Scalar: H, S, V - min Scalar2: H, S, V - max
 
                 std::vector<std::vector<cv::Point>> blueConts; // contours for blue cones
                 cv::findContours(blueConesMask, blueConts, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
@@ -144,40 +144,40 @@ int frameCount = 0;
 
                 float correctness = 0.0f; // declare value of correctness until new value is declared
 
-if (!blueXPositions.empty() && !yellowXPositions.empty()) {
-    float avgBlueX = std::accumulate(blueXPositions.begin(), blueXPositions.end(), 0.0f) / blueXPositions.size();
-    float avgYellowX = std::accumulate(yellowXPositions.begin(), yellowXPositions.end(), 0.0f) / yellowXPositions.size();
+                if (!blueXPositions.empty() && !yellowXPositions.empty()) {
+                    float avgBlueX = std::accumulate(blueXPositions.begin(), blueXPositions.end(), 0.0f) / blueXPositions.size();
+                    float avgYellowX = std::accumulate(yellowXPositions.begin(), yellowXPositions.end(), 0.0f) / yellowXPositions.size();
 
-    float laneCenterX = (avgBlueX + avgYellowX) / 2.0f;
-    float imageCenterX = static_cast<float>(img.cols) / 2.0f;
-    float error = laneCenterX - imageCenterX;
-    float normalizedError = error / imageCenterX;
+                    float laneCenterX = (avgBlueX + avgYellowX) / 2.0f;
+                    float imageCenterX = static_cast<float>(img.cols) / 2.0f;
+                    float error = laneCenterX - imageCenterX;
+                    float normalizedError = error / imageCenterX;
 
 
-    float estimatedSteeringAngle = 0.022f;
-    newSteeringAngle = estimatedSteeringAngle * normalizedError;
+                    float estimatedSteeringAngle = 0.022f;
+                    newSteeringAngle = estimatedSteeringAngle * normalizedError;
 
-    if (newSteeringAngle > 1.0f) newSteeringAngle = 1.0f;
-    else if (newSteeringAngle < -1.0f) newSteeringAngle = -1.0f;
+                    if (newSteeringAngle > 1.0f) newSteeringAngle = 1.0f;
+                    else if (newSteeringAngle < -1.0f) newSteeringAngle = -1.0f;
 
-    float diff = std::abs(newSteeringAngle - steeringAngle);
-float maxDeviation = 0.09f;
+                    float diff = std::abs(newSteeringAngle - steeringAngle);
+                float maxDeviation = 0.09f;
 
-// Clamp correctness between 0 and 100
-float correctness = 100.0f - (diff / maxDeviation) * 100.0f;
-if (correctness < 0.0f) correctness = 0.0f;
+                // Clamp correctness between 0 and 100
+                float correctness = 100.0f - (diff / maxDeviation) * 100.0f;
+                if (correctness < 0.0f) correctness = 0.0f;
 
-totalCorrectness += correctness;
-frameCount++;
+                totalCorrectness += correctness;
+                frameCount++;
 
-float avgCorrectness = totalCorrectness / static_cast<float>(frameCount);
+                float avgCorrectness = totalCorrectness / static_cast<float>(frameCount);
 
-if (VERBOSE) {
-    std::cout << "group_01;" << tStamp
-              << ";" << steeringAngle << std::endl;
-}
+                if (VERBOSE) {
+                    std::cout << "group_01;" << tStamp
+                            << ";" << steeringAngle << std::endl;
+                }
 
-}
+                }
 
                 if (VERBOSE) {
                     cv::imshow(sharedMemory->name().c_str(), img);
