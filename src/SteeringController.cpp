@@ -1,49 +1,48 @@
-#include "SteeringApplication.hpp"
+#include "SteeringController.hpp"
 
 #include <iostream>
 #include <thread>
+#include "cluon-complete.hpp"
+#include "opendlv-standard-message-set.hpp"
 #include <opencv2/imgproc.hpp>
 #include <opencv2/highgui.hpp>
 #include <stdexcept>
 
 // Constructor implementation
-SteeringApplication(cluon::OD4Session& od4, 
-    const std::string& memoryName,
-    uint32_t width, uint32_t height,
-    bool verbose) :
+SteeringController(cluon::OD4Session& od4, const std::string& memoryName, uint32_t width, uint32_t height, bool verbose) :
 m_od4(od4),
 m_width(width),
 m_height(height),
 m_verbose(verbose) {
 
-// Initialize the shared memory
-m_sharedMemory.reset(new cluon::SharedMemory(memoryName));
+    // Initialize the shared memory
+    m_sharedMemory.reset(new cluon::SharedMemory(memoryName));
 
-if (m_sharedMemory && m_sharedMemory->valid()) {
-std::clog << "Attached to shared memory '" 
-  << m_sharedMemory->name() << " (" 
-  << m_sharedMemory->size() << " bytes)." << std::endl;
-} else {
-throw std::runtime_error("Failed to attach to shared memory");
-}
+    if (m_sharedMemory && m_sharedMemory->valid()) {
+    std::clog << "Attached to shared memory '"
+    << m_sharedMemory->name() << " ("
+    << m_sharedMemory->size() << " bytes)." << std::endl;
+    } else {
+    throw std::runtime_error("Failed to attach to shared memory");
+    }
 
-// Set up data triggers for OD4 session
-setupOD4Triggers();
+    // Set up data triggers for OD4 session
+    setupOD4Triggers();
 }
 void setupOD4Triggers() {
     // Set up trigger for ground steering request
-    m_od4.dataTrigger(opendlv::proxy::GroundSteeringRequest::ID(), 
+    m_od4.dataTrigger(opendlv::proxy::GroundSteeringRequest::ID(),
         [this](cluon::data::Envelope &&env) {
             auto gsr = cluon::extractMessage<opendlv::proxy::GroundSteeringRequest>(std::move(env));
             // Process ground steering request if needed
-            
+
         });
-    
+
     // Set up trigger for voltage readings (IR sensors)
     m_od4.dataTrigger(opendlv::proxy::VoltageReading::ID(),
         [this](cluon::data::Envelope &&env) {
             auto infrared = cluon::extractMessage<opendlv::proxy::VoltageReading>(std::move(env));
-            
+
             // Process sensor data based on sender stamp
             if (env.senderStamp() == 3) {
                 m_sensorHandler.updateRightIR(infrared.voltage());
@@ -54,7 +53,7 @@ void setupOD4Triggers() {
 }
 
 
-void SteeringApplication::run() {
+void SteeringController::run() {
     setupOD4Triggers();
 
     while (true) {
@@ -63,13 +62,13 @@ void SteeringApplication::run() {
     }
 }
 
-void SteeringApplication::processFrame() {
+void SteeringController::processFrame() {
     cv::Mat img;
 
     // Wait for new frame notification (blocks until a new frame is available)
     m_sharedMemory->wait();
 
-    // Get frame timestamp 
+    // Get frame timestamp
     std::pair<bool, cluon::data::TimeStamp> pair = m_sharedMemory->getTimeStamp();
     cluon::data::TimeStamp sampleT = pair.second;
     int64_t timestamp = cluon::time::toMicroseconds(sampleT);
@@ -120,7 +119,7 @@ int32_t main(int32_t argc, char **argv) {
         std::cerr << "         --height: height of the frame" << std::endl;
         std::cerr << "Example: " << argv[0] << " --cid=253 --name=img --width=640 --height=480 --verbose" << std::endl;
     } else {
-        
+
             const std::string NAME{commandlineArguments["name"]};
             const uint32_t WIDTH{static_cast<uint32_t>(std::stoi(commandlineArguments["width"]))};
             const uint32_t HEIGHT{static_cast<uint32_t>(std::stoi(commandlineArguments["height"]))};
@@ -128,7 +127,7 @@ int32_t main(int32_t argc, char **argv) {
         try{
             cluon::OD4Session od4{static_cast<uint16_t>(std::stoi(commandlineArguments["cid"]))};
 
-            SteeringApplication app(od4, NAME, WIDTH, HEIGHT, VERBOSE);
+            SteeringController app(od4, NAME, WIDTH, HEIGHT, VERBOSE);
             app.run();
 
             retCode = 0;
