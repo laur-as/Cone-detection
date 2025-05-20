@@ -171,7 +171,7 @@ int32_t main(int32_t argc, char **argv) {
                     centerXOfLane = avgYellowX + WIDTH / 4;
                 } else {
                     centerXOfLane = WIDTH / 2;
-}
+                }
 
                 if (centerXOfLane != -1) {
                     int avgDistance = centerXOfLane - (WIDTH / 2);
@@ -179,45 +179,58 @@ int32_t main(int32_t argc, char **argv) {
                     float steeringValue = std::max(-0.3f, std::min(0.3f, normalized));
 
                     float actualSteering;
+                    bool isValidSteering = true;
                     {
                         std::lock_guard<std::mutex> lck(gsrMutex);
                         actualSteering = gsr.groundSteering();
-                        std::cout << "[Comparison] Computed steering: " << steeringValue 
-                                << " vs Received (main) = " << actualSteering << std::endl;
+                        
+                        // Skip processing for exactly 0.0 or -0.0 steering values
+                        if (actualSteering == 0.0f || 
+                            (std::signbit(actualSteering) && std::abs(actualSteering) < 1e-6)) {
+                            isValidSteering = false;
+                            std::cout << "[Skipped] Ignoring groundSteering = " << actualSteering 
+                                    << " (zero or negative zero)" << std::endl;
+                        } else {
+                            std::cout << "[Comparison] Computed steering: " << steeringValue 
+                                    << " vs Received (main) = " << actualSteering << std::endl;
+                        }
                     }
 
-                    float error = std::abs(steeringValue - actualSteering);
-                    float accuracyPercent = 0.0f;
+                    // Only process and log if we have a valid steering value
+                    if (isValidSteering) {
+                        float error = std::abs(steeringValue - actualSteering);
+                        float accuracyPercent = 0.0f;
 
-                    totalPredictions++;
+                        totalPredictions++;
 
-                    if (error <= 0.09f) {
-                        accuracyPercent = 100.0f;
-                    } else {
-                        float adjustedError = error - 0.09f;
-                        accuracyPercent = (1.0f - (adjustedError / (0.3f - 0.09f))) * 100.0f;
-                        accuracyPercent = std::max(0.0f, std::min(100.0f, accuracyPercent));
-                        incorrectPredictions++;
-                    }
+                        if (error <= 0.09f) {
+                            accuracyPercent = 100.0f;
+                        } else {
+                            float adjustedError = error - 0.09f;
+                            accuracyPercent = (1.0f - (adjustedError / (0.3f - 0.09f))) * 100.0f;
+                            accuracyPercent = std::max(0.0f, std::min(100.0f, accuracyPercent));
+                            incorrectPredictions++;
+                        }
 
-                    std::cout << "[Accuracy] Match = " << accuracyPercent << "%" << std::endl;
+                        std::cout << "[Accuracy] Match = " << accuracyPercent << "%" << std::endl;
 
-                    if (logFile.is_open()) {
-                        logFile << steeringValue << ","
-                                << actualSteering << ","
-                                << accuracyPercent << "\n";
-                    }
+                        if (logFile.is_open()) {
+                            logFile << steeringValue << ","
+                                   << actualSteering << ","
+                                   << accuracyPercent << "\n";
+                        }
 
-                    std::cout << "[Lane Center] X = " << centerXOfLane 
-                            << ", Distance to center = " << avgDistance 
-                            << ", Steering value = " << steeringValue << std::endl;
+                        std::cout << "[Lane Center] X = " << centerXOfLane 
+                                << ", Distance to center = " << avgDistance 
+                                << ", Steering value = " << steeringValue << std::endl;
 
-                    if (steeringValue < -0.09f) {
-                        std::cout << "Steer LEFT" << std::endl;
-                    } else if (steeringValue > 0.09f) {
-                        std::cout << "Steer RIGHT" << std::endl;
-                    } else {
-                        std::cout << "Go STRAIGHT" << std::endl;
+                        if (steeringValue < -0.09f) {
+                            std::cout << "Steer LEFT" << std::endl;
+                        } else if (steeringValue > 0.09f) {
+                            std::cout << "Steer RIGHT" << std::endl;
+                        } else {
+                            std::cout << "Go STRAIGHT" << std::endl;
+                        }
                     }
                 }
 
