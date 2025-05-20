@@ -184,7 +184,6 @@ int32_t main(int32_t argc, char **argv) {
                         std::lock_guard<std::mutex> lck(gsrMutex);
                         actualSteering = gsr.groundSteering();
                         
-                        // Skip processing for exactly 0.0 or -0.0 steering values
                         if (actualSteering == 0.0f || 
                             (std::signbit(actualSteering) && std::abs(actualSteering) < 1e-6)) {
                             isValidSteering = false;
@@ -196,7 +195,6 @@ int32_t main(int32_t argc, char **argv) {
                         }
                     }
 
-                    // Only process and log if we have a valid steering value
                     if (isValidSteering) {
                         float error = std::abs(steeringValue - actualSteering);
                         float accuracyPercent = 0.0f;
