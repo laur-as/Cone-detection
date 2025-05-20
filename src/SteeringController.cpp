@@ -94,8 +94,8 @@ void SteeringController::processFrame() {
      double steering = m_steeringCalculator.updateSteering(
         m_sensorHandler.getRightIR(),
         m_sensorHandler.getLeftIR(),
-        m_imageProcessor.getYellowConeCount(),
-        m_imageProcessor.getBlueConeCount()
+        m_imageProcessor.getYellowConesCount(),
+        m_imageProcessor.getBlueConesCount()
     );
 
     // Print steering value and timestamp to terminal
