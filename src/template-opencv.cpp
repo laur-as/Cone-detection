@@ -32,6 +32,11 @@
 #include <numeric>     // for std::accumulate
 #include <algorithm>
 
+int countAVG=0;
+int frames=0;
+int avg;
+float percent;
+
 int32_t main(int32_t argc, char **argv) {
     int32_t retCode{1};
     // Parse the command line parameters as we require the user to specify some mandatory information on startup.
@@ -88,6 +93,7 @@ int frameCount = 0;
                 sharedMemory->lock();
                 {
                     cv::Mat wrapped(HEIGHT, WIDTH, CV_8UC4, sharedMemory->data());
+                    frames++;
                     img = wrapped.clone();
                 }
 
@@ -132,7 +138,7 @@ int frameCount = 0;
                 }
 
                 float newSteeringAngle = 0.0f; // default new steering wheel angle value
-                // get yellow cones in lower half with area > 50 and draw boxes
+                
                 for (const auto& cont : yellowConts) {
                     cv::Rect boundingBox = cv::boundingRect(cont);
                     if (boundingBox.y >= img.rows / 2 && cv::contourArea(cont) > 50) {
@@ -142,7 +148,7 @@ int frameCount = 0;
                     }
                 }
 
-                float correctness = 0.0f; // declare value of correctness until new value is declared
+                //float correctness = 0.0f; // declare value of correctness until new value is declared
 
                 if (!blueXPositions.empty() && !yellowXPositions.empty()) {
                     float avgBlueX = std::accumulate(blueXPositions.begin(), blueXPositions.end(), 0.0f) / blueXPositions.size();
@@ -154,7 +160,7 @@ int frameCount = 0;
                     float normalizedError = error / imageCenterX;
 
 
-                    float estimatedSteeringAngle = 0.022f;
+                    float estimatedSteeringAngle = 0.41f;
                     newSteeringAngle = estimatedSteeringAngle * normalizedError;
 
                     if (newSteeringAngle > 1.0f) newSteeringAngle = 1.0f;
@@ -164,17 +170,25 @@ int frameCount = 0;
                 float maxDeviation = 0.09f;
 
                 // Clamp correctness between 0 and 100
+                if(diff <= maxDeviation){
+                    countAVG++;
+                }
+
+
                 float correctness = 100.0f - (diff / maxDeviation) * 100.0f;
                 if (correctness < 0.0f) correctness = 0.0f;
 
                 totalCorrectness += correctness;
                 frameCount++;
 
-                float avgCorrectness = totalCorrectness / static_cast<float>(frameCount);
+                
+
 
                 if (VERBOSE) {
                     std::cout << "group_01;" << tStamp
-                            << ";" << steeringAngle << std::endl;
+                            << ";" << newSteeringAngle 
+                               << std::endl;
+                            
                 }
 
                 }
@@ -184,6 +198,9 @@ int frameCount = 0;
                     cv::waitKey(1);
                 }
             }
+            float avgCorrectness = totalCorrectness / static_cast<float>(frameCount);
+            //percent = countAVG/(float)frames;
+            std::cout << avgCorrectness << std::endl;
             retCode = 0;
         }
         else {
