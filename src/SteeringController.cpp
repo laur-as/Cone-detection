@@ -8,8 +8,7 @@
 #include <opencv2/highgui.hpp>
 #include <stdexcept>
 
-// Constructor implementation
-SteeringController(cluon::OD4Session& od4, const std::string& memoryName, uint32_t width, uint32_t height, bool verbose) :
+SteeringController::SteeringController(cluon::OD4Session& od4, const std::string& memoryName, uint32_t width, uint32_t height, bool verbose) :
 m_od4(od4),
 m_width(width),
 m_height(height),
@@ -19,17 +18,17 @@ m_verbose(verbose) {
     m_sharedMemory.reset(new cluon::SharedMemory(memoryName));
 
     if (m_sharedMemory && m_sharedMemory->valid()) {
-    std::clog << "Attached to shared memory '"
-    << m_sharedMemory->name() << " ("
-    << m_sharedMemory->size() << " bytes)." << std::endl;
+        std::clog << "Attached to shared memory '"
+                  << m_sharedMemory->name() << " ("
+                  << m_sharedMemory->size() << " bytes)." << std::endl;
     } else {
-    throw std::runtime_error("Failed to attach to shared memory");
+        throw std::runtime_error("Failed to attach to shared memory");
     }
 
-    // Set up data triggers for OD4 session
     setupOD4Triggers();
 }
-void setupOD4Triggers() {
+
+void SteeringController::setupOD4Triggers() {
     // Set up trigger for ground steering request
     m_od4.dataTrigger(opendlv::proxy::GroundSteeringRequest::ID(),
         [this](cluon::data::Envelope &&env) {
@@ -52,11 +51,9 @@ void setupOD4Triggers() {
         });
 }
 
-
 void SteeringController::run() {
-    setupOD4Triggers();
 
-    while (true) {
+    while (m_od4.isRunning()) {
         processFrame();
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
@@ -100,7 +97,7 @@ void SteeringController::processFrame() {
 }
 
 
-// Main function
+// Main function remains unchanged and should be fine.
 int32_t main(int32_t argc, char **argv) {
     int32_t retCode = 1;
 
@@ -120,10 +117,10 @@ int32_t main(int32_t argc, char **argv) {
         std::cerr << "Example: " << argv[0] << " --cid=253 --name=img --width=640 --height=480 --verbose" << std::endl;
     } else {
 
-            const std::string NAME{commandlineArguments["name"]};
-            const uint32_t WIDTH{static_cast<uint32_t>(std::stoi(commandlineArguments["width"]))};
-            const uint32_t HEIGHT{static_cast<uint32_t>(std::stoi(commandlineArguments["height"]))};
-            const bool VERBOSE{commandlineArguments.count("verbose") != 0};
+        const std::string NAME{commandlineArguments["name"]};
+        const uint32_t WIDTH{static_cast<uint32_t>(std::stoi(commandlineArguments["width"]))};
+        const uint32_t HEIGHT{static_cast<uint32_t>(std::stoi(commandlineArguments["height"]))};
+        const bool VERBOSE{commandlineArguments.count("verbose") != 0};
         try{
             cluon::OD4Session od4{static_cast<uint16_t>(std::stoi(commandlineArguments["cid"]))};
 

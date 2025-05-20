@@ -1,52 +1,33 @@
 #ifndef STEERINGCONTROLLER_HPP
 #define STEERINGCONTROLLER_HPP
 
+#include <string>
+#include <memory>
+#include <cstdint>
+#include "cluon-complete.hpp"
+#include "SensorHandler.hpp"
+#include "ImageProcessor.hpp"
+#include "DirectionDetector.hpp"
 
-// This class is responsible to calculate steering wheel angle based on the data recived from IR sensors and image data 
-class SteeringController{
-    private:
-        double m_currentSteering; // last computed steering angle wheel
+class SteeringController {
+public:
+    SteeringController(cluon::OD4Session& od4, const std::string& memoryName, uint32_t width, uint32_t height, bool verbose);
 
-        static constexpr double IR_THRESHOLD =0.007; // distance of if an object is too close to IR sensors
+    void run();
+    void processFrame();
+    void setupOD4Triggers();
 
-        static constexpr double STEERING_INCREMENT=0.045; // amount to adjust if an object is too close
+private:
+    cluon::OD4Session& m_od4;
+    std::unique_ptr<cluon::SharedMemory> m_sharedMemory;
+    uint32_t m_width;
+    uint32_t m_height;
+    bool m_verbose;
+    SensorHandler m_sensorHandler;
+    ImageProcessor m_imageProcessor;
+    DirectionDetector m_directionDetector;
 
-        static constexpr double DEFAULT_STEERING_VALUE = 0.015; // default correction if one side has no cones
-    
-    public: 
-    // constructor to initialize steering to 0
-    SteeringController() : m_currentSteering(0.0){
-
-    }
-    // this function calculated a new steering angle wheel based on the data recived from IR sensors and cones
-    double calculateSteering(double rightIR,double leftIR, int rightCones, int leftCones) {
-
-        double steering = 0.0;
-        // get the vehicle away from object if too close
-        if(rightIR <= IR_THRESHOLD){
-            steering += STEERING_INCREMENT;
-        }
-
-        if(leftIR <= IR_THRESHOLD){
-            steering -= STEERING_INCREMENT;
-        }
-        // if cones are missing from one side
-        if(rightCones == 0){
-            steering = -DEFAULT_STEERING_VALUE;
-        }
-
-        if(leftCones == 0){
-            steering = DEFAULT_STEERING_VALUE;
-        }
-
-        m_currentSteering = steering;
-        return steering;
-    }
-    // get the last calculated steeing value
-        double getCurrentSteering() const {
-            return m_currentSteering;
-        }
-    
+    double m_currentSteering;
 };
 
 #endif
