@@ -12,7 +12,8 @@ SteeringController::SteeringController(cluon::OD4Session& od4, const std::string
 m_od4(od4),
 m_width(width),
 m_height(height),
-m_verbose(verbose) {
+m_verbose(verbose) ,
+m_steeringCalculator(m_directionDetector) {
 
     // Initialize the shared memory
     m_sharedMemory.reset(new cluon::SharedMemory(memoryName));
@@ -89,6 +90,21 @@ void SteeringController::processFrame() {
         m_imageProcessor.getLargestYellowRect()
     );
 
+     // Calculate steering based on detected cones and IR sensors
+     double steering = m_steeringCalculator.updateSteering(
+        m_sensorHandler.getRightIR(),
+        m_sensorHandler.getLeftIR(),
+        m_imageProcessor.getYellowConeCount(),
+        m_imageProcessor.getBlueConeCount()
+    );
+
+    // Print steering value and timestamp to terminal
+    std::cout << "Group_02;" << timestamp << ";" << steering << std::endl;
+
+    // Send ground steering request message
+    opendlv::proxy::GroundSteeringRequest gsr;
+    gsr.groundSteering(steering);
+    m_od4.send(gsr);
     // Display the processed image if verbose mode is enabled
     if (m_verbose) {
         cv::imshow(m_sharedMemory->name().c_str(), m_imageProcessor.getProcessedImage());
