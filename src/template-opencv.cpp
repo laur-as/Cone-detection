@@ -120,8 +120,13 @@ int32_t main(int32_t argc, char **argv) {
        std::cout << "group_01;" << tStamp << ";Prediction: " << prediction << std::endl;
     }
 
-    std::cout << correct << std::endl;
-    std::cout << all << std::endl;
+    std::cout << "Correct guesses[within -0.09;+0.09]: " <<  correct << std::endl;
+    std::cout << "Number of GroundSteeringRequest, which is not zero: "<< all << std::endl;
+
+    float percentage = (correct/(float) all) * 100;
+
+    std::cout << "Percentage success rate: " << percentage << std::endl;
+
     return 0;
     }
 }
