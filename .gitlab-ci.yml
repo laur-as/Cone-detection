@@ -56,7 +56,7 @@ build:
 # This section will test the project and generate coverage report INSIDE the Docker container
 test-with-coverage:
   stage: test
-  image: "$IMAGE_NAME"
+  image: gcc:latest
   before_script: []
   script:
     - apt-get update && apt-get install -y lcov gcovr
@@ -77,15 +77,15 @@ test-with-coverage:
   # - cat coverage_summary.txt | grep -o "TOTAL.*%" | grep -o "[0-9]\+\.[0-9]\+%" || echo "Coverage 0.0%"
   # coverage: '/TOTAL.*\s+([0-9]{1,3}\.[0-9]{1,3}\%)/'
   artifacts:
-  when: always
-  paths:
+    when: always
+    paths:
     - build/coverage_report/
     - build/coverage.xml
-  expire_in: 400 days
-  reports:
-    coverage_report:
-      coverage_format: cobertura
-      path: build/coverage.xml
+    expire_in: 400 days
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: build/coverage.xml
   rules:
     - if: '$CI_COMMIT_TAG'
       when: never
