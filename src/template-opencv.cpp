@@ -47,11 +47,13 @@ int32_t main(int32_t argc, char **argv) {
         const uint32_t HEIGHT{static_cast<uint32_t>(std::stoi(commandlineArguments["height"]))};
         const bool VERBOSE{commandlineArguments.count("verbose") != 0};
 
+        // Attach to shared memory 
         std::unique_ptr<cluon::SharedMemory> sharedMemory{new cluon::SharedMemory{NAME}};
         if (sharedMemory && sharedMemory->valid()) {
             std::clog << argv[0] << ": Attached to shared memory '" << sharedMemory->name()
                       << " (" << sharedMemory->size() << " bytes)." << std::endl;
 
+            // Set up OD4 session to receive messages like GroundSteeringRequest
             cluon::OD4Session od4{static_cast<uint16_t>(std::stoi(commandlineArguments["cid"]))};
 
             // Subscribe to GroundSteeringRequest
@@ -63,35 +65,38 @@ int32_t main(int32_t argc, char **argv) {
             };
             od4.dataTrigger(opendlv::proxy::GroundSteeringRequest::ID(), onGroundSteeringRequest);
 
+            // Declaring variables to count average and framecount
             int countAVG = 0;
             int frameCount = 0;
             
-
+            // Main processing loop
             while (od4.isRunning()) {
                 cv::Mat img, hsv_img, blueConesMask, yellowConesMask;
 
+                // Wait for new frame from shared memory and copy it
                 sharedMemory->wait();
                 sharedMemory->lock();
                 {
                     cv::Mat wrapped(HEIGHT, WIDTH, CV_8UC4, sharedMemory->data());
                    
-                    img = wrapped.clone();
+                    img = wrapped.clone();  // Clone the image to avoid modifying the memory directly
                 }
                int64_t sampleTimeMicro = cluon::time::toMicroseconds(sharedMemory->getTimeStamp().second);
 
                 sharedMemory->unlock();
 
+                // Convert image to HSV color space for better color segmentation
                 cv::cvtColor(img, hsv_img, cv::COLOR_BGR2HSV);
 
-                // Blue cones mask
+                // Determine the threshold to be able to isolate blue and yellow cones
                 cv::inRange(hsv_img, cv::Scalar(85, 50, 40), cv::Scalar(150, 255, 255), blueConesMask);
-                // Yellow cones mask — wider hue and saturation range
                 cv::inRange(hsv_img, cv::Scalar(10, 50, 70), cv::Scalar(45, 255, 255), yellowConesMask);
 
+                // Morphological closing to fill the gaps and smooth the mask
                 cv::morphologyEx(blueConesMask, blueConesMask, cv::MORPH_CLOSE, cv::Mat(), cv::Point(-1, -1), 2);
                 cv::morphologyEx(yellowConesMask, yellowConesMask, cv::MORPH_CLOSE, cv::Mat(), cv::Point(-1, -1), 2);
 
-                // Find contours
+                // Find contours from mask
                 std::vector<std::vector<cv::Point>> rawBlueConts, rawYellowConts;
                 cv::findContours(blueConesMask, rawBlueConts, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
                 cv::findContours(yellowConesMask, rawYellowConts, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
@@ -115,6 +120,7 @@ int32_t main(int32_t argc, char **argv) {
                     return filtered;
                 };
 
+                // Apply contour filtering for both colored cones
                 std::vector<std::vector<cv::Point>> blueConts = filterContours(rawBlueConts);
                 std::vector<std::vector<cv::Point>> yellowConts = filterContours(rawYellowConts);
 
@@ -149,6 +155,7 @@ int32_t main(int32_t argc, char **argv) {
                     }
                 }
 
+                // Variable for new steering angle after calculations
                 double newSteeringAngle = 0.0;
 
                 if (!blueXPositions.empty() && !yellowXPositions.empty()) {
@@ -163,23 +170,27 @@ int32_t main(int32_t argc, char **argv) {
                     if (normalizedError < -1.0) normalizedError = -1.0;
                     else if (normalizedError > 1.0) normalizedError = 1.0;
 
+                    // Variable for degrees car is supposed to turn 
                     double estimated = 0.002;
 
                     newSteeringAngle = estimated * normalizedError;
-
+                    
+                    // 
                     if (newSteeringAngle > 1.0) newSteeringAngle = 1.0;
                     else if (newSteeringAngle < -1.0) newSteeringAngle = -1.0;
 
+                    // Check if steeringAngle is acceptable 
                     if (std::abs(steeringAngle) > 0.001) {
                         double diff = std::abs(newSteeringAngle - steeringAngle);
                         double maxDeviation = 0.09;
-                        if (diff <= maxDeviation) {
-                            countAVG++;  // count correct frames
+                        if (diff <= maxDeviation) { // Check if diff is acceptable
+                            countAVG++;  // Count correct frames
                         }
                         frameCount++;  // Only count frames where real steering angle is not zero
                     }
                 }
 
+                // Print out relevant information in window
                 if (VERBOSE) {
                     std::cout << "group_01;" << sampleTimeMicro
                               << ";" << newSteeringAngle
@@ -190,11 +201,13 @@ int32_t main(int32_t argc, char **argv) {
                 }
             }
 
+            // Variable for percentage 
             double correctnessPercentage = 0.0;
             if (frameCount > 0) {
                 correctnessPercentage = (static_cast<double>(countAVG) / static_cast<double>(frameCount)) * 100.0;
             }
 
+            // Print out percentage
             std::cout << "Correctness (% frames within ±0.09 steering error): "
                       << std::fixed << std::setprecision(2) << correctnessPercentage << "%" << std::endl;
 
