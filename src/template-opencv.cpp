@@ -21,13 +21,12 @@
 #include <opencv2/highgui/highgui.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
 
-#include <fstream>
+
 #include <chrono>
 #include <mutex>
 #include <numeric>
-#include <algorithm>
 #include <iomanip>  // for std::setprecision
-#include <sstream>  // for std::ostringstream
+
 
 int32_t main(int32_t argc, char **argv) {
     int32_t retCode{1};
@@ -66,7 +65,7 @@ int32_t main(int32_t argc, char **argv) {
 
             int countAVG = 0;
             int frameCount = 0;
-            int totalFrames = 0;
+            
 
             while (od4.isRunning()) {
                 cv::Mat img, hsv_img, blueConesMask, yellowConesMask;
@@ -75,11 +74,11 @@ int32_t main(int32_t argc, char **argv) {
                 sharedMemory->lock();
                 {
                     cv::Mat wrapped(HEIGHT, WIDTH, CV_8UC4, sharedMemory->data());
-                    totalFrames++;
+                   
                     img = wrapped.clone();
                 }
-                auto [validTS, sampleT] = sharedMemory->getTimeStamp();
-                int64_t sampleTimeMicro = cluon::time::toMicroseconds(sampleT);
+               int64_t sampleTimeMicro = cluon::time::toMicroseconds(sharedMemory->getTimeStamp().second);
+
                 sharedMemory->unlock();
 
                 cv::cvtColor(img, hsv_img, cv::COLOR_BGR2HSV);
@@ -105,7 +104,7 @@ int32_t main(int32_t argc, char **argv) {
                         if (area < 100.0 || area > 5000.0) continue;  // Skip too small or large cones
 
                         cv::Rect rect = cv::boundingRect(contour);
-                        float aspect = static_cast<float>(rect.width) / rect.height;
+                        double aspect = static_cast<double>(rect.width) / rect.height;
                         if (aspect < 0.3 || aspect > 1.5) continue;
 
                         double extent = area / (rect.width * rect.height);  // Density of contour in bounding box
@@ -121,15 +120,11 @@ int32_t main(int32_t argc, char **argv) {
 
 
                 // Get current steering angle from message
-                float steeringAngle = 0.0f;
+                double steeringAngle = 0.0;
                 {
                     std::lock_guard<std::mutex> lck(gsrMutex);
                     steeringAngle = gsr.groundSteering();
                 }
-
-                // Current UTC timestamp in ms since epoch
-                int64_t utcTimestamp = std::chrono::duration_cast<std::chrono::milliseconds>(
-                    std::chrono::system_clock::now().time_since_epoch()).count();
 
                 std::vector<int> blueXPositions;
                 std::vector<int> yellowXPositions;
@@ -141,7 +136,6 @@ int32_t main(int32_t argc, char **argv) {
                         int coneXPos = boundingBox.x + boundingBox.width / 2;
                         blueXPositions.push_back(coneXPos);
                         cv::rectangle(img, boundingBox, cv::Scalar(255, 0, 0), 2);
-                        cv::putText(img, "( " + std::to_string(coneXPos) + " )", boundingBox.tl(), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(255, 255, 255), 1);
                     }
                 }
 
@@ -152,34 +146,33 @@ int32_t main(int32_t argc, char **argv) {
                         int coneXPos = boundingBox.x + boundingBox.width / 2;
                         yellowXPositions.push_back(coneXPos);
                         cv::rectangle(img, boundingBox, cv::Scalar(0, 255, 255), 2);
-                        cv::putText(img, "( " + std::to_string(coneXPos) + " )", boundingBox.tl(), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(255, 255, 255), 1);
                     }
                 }
 
-                float newSteeringAngle = 0.0f;
+                double newSteeringAngle = 0.0;
 
                 if (!blueXPositions.empty() && !yellowXPositions.empty()) {
-                    float avgBlueX = std::accumulate(blueXPositions.begin(), blueXPositions.end(), 0.0f) / blueXPositions.size();
-                    float avgYellowX = std::accumulate(yellowXPositions.begin(), yellowXPositions.end(), 0.0f) / yellowXPositions.size();
+                    double avgBlueX = std::accumulate(blueXPositions.begin(), blueXPositions.end(), 0.0) / blueXPositions.size();
+                    double avgYellowX = std::accumulate(yellowXPositions.begin(), yellowXPositions.end(), 0.0) / yellowXPositions.size();
 
-                    float laneCenterX = (avgBlueX + avgYellowX) / 2.0f;
-                    float imageCenterX = static_cast<float>(img.cols) / 2.0f;
-                    float error = laneCenterX - imageCenterX;
-                    float normalizedError = error / imageCenterX;
+                    double laneCenterX = (avgBlueX + avgYellowX) / 2.0;
+                    double imageCenterX = static_cast<double>(img.cols) / 2.0;
+                    double error = laneCenterX - imageCenterX;
+                    double normalizedError = error / imageCenterX;
 
-                    if (normalizedError < -1.0f) normalizedError = -1.0f;
-                    else if (normalizedError > 1.0f) normalizedError = 1.0f;
+                    if (normalizedError < -1.0) normalizedError = -1.0;
+                    else if (normalizedError > 1.0) normalizedError = 1.0;
 
-                    float estimated = 0.002f;
+                    double estimated = 0.002;
 
                     newSteeringAngle = estimated * normalizedError;
 
-                    if (newSteeringAngle > 1.0f) newSteeringAngle = 1.0f;
-                    else if (newSteeringAngle < -1.0f) newSteeringAngle = -1.0f;
+                    if (newSteeringAngle > 1.0) newSteeringAngle = 1.0;
+                    else if (newSteeringAngle < -1.0) newSteeringAngle = -1.0;
 
-                    if (std::abs(steeringAngle) > 0.001f) {
-                        float diff = std::abs(newSteeringAngle - steeringAngle);
-                        float maxDeviation = 0.09f;
+                    if (std::abs(steeringAngle) > 0.001) {
+                        double diff = std::abs(newSteeringAngle - steeringAngle);
+                        double maxDeviation = 0.09;
                         if (diff <= maxDeviation) {
                             countAVG++;  // count correct frames
                         }
@@ -187,21 +180,19 @@ int32_t main(int32_t argc, char **argv) {
                     }
                 }
 
-                std::cout << "group_01;" << sampleTimeMicro
+                if (VERBOSE) {
+                    std::cout << "group_01;" << sampleTimeMicro
                               << ";" << newSteeringAngle
                               << ";" << steeringAngle << std::endl << std::flush;
 
-                cv::putText(img, "group_01;" + std::to_string(sampleTimeMicro) + ";" + std::to_string(newSteeringAngle) + ";" + std::to_string(steeringAngle), cv::Point(10, 30), cv::FONT_HERSHEY_SIMPLEX, 0.7, cv::Scalar(255, 255, 255), 2);
-
-                if (VERBOSE) {
                     cv::imshow(sharedMemory->name().c_str(), img);
                     cv::waitKey(1);
                 }
             }
 
-            float correctnessPercentage = 0.0f;
+            double correctnessPercentage = 0.0;
             if (frameCount > 0) {
-                correctnessPercentage = (static_cast<float>(countAVG) / static_cast<float>(frameCount)) * 100.0f;
+                correctnessPercentage = (static_cast<double>(countAVG) / static_cast<double>(frameCount)) * 100.0;
             }
 
             std::cout << "Correctness (% frames within ±0.09 steering error): "
