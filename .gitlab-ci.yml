@@ -95,14 +95,27 @@ test-with-coverage:
   tags:
     - docker-build
 
-# This section describes what shall be done to deploy artefacts from the project.
+# This section describes what shall be done to deploy multi-platform Docker images when a tag is created
 release:
   stage: deploy
   script:
-    - docker build -f Dockerfile -t "$CI_REGISTRY_IMAGE":"$CI_COMMIT_TAG" .
-    - docker push "$CI_REGISTRY_IMAGE":"$CI_COMMIT_TAG"
-  only:
-    - /^v\d+.\d+.\d+$/
+    # Set up Docker buildx for multi-platform builds
+    - mkdir -p $HOME/.docker/cli-plugins/
+    - apk add --no-cache curl
+    - apk add --no-cache jq  # install jq if not already available
+    - BUILDX_VERSION=$(curl -s https://api.github.com/repos/docker/buildx/releases/latest | jq -r .tag_name)
+    - curl -L "https://github.com/docker/buildx/releases/download/${BUILDX_VERSION}/buildx-${BUILDX_VERSION}.linux-amd64" -o $HOME/.docker/cli-plugins/docker-buildx
+    - chmod +x $HOME/.docker/cli-plugins/docker-buildx
+    - docker buildx version
+    
+    # Create and use a new builder instance
+    - docker buildx create --use --name multiplatform-builder
+    - docker buildx inspect --bootstrap
+    
+    # Build and push multi-platform image
+    - docker buildx build --platform linux/amd64,linux/arm/v7 -f Dockerfile -t "$CI_REGISTRY_IMAGE":"$CI_COMMIT_TAG" --push .
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/'
   needs:
     - job: test-with-coverage
       optional: true
