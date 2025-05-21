@@ -64,7 +64,7 @@ test-with-coverage:
     - cmake -DENABLE_COVERAGE=ON ../src
     - make
     - make test || true
-     #  Will be readded later
+  #  Will be readded later
   # - find . -name '*.gcno' -o -name '*.gcda'
   # - lcov --capture --directory . --output-file coverage.info || echo "No coverage data found. Skipped for now"
   # - lcov --remove coverage.info '/usr/include/*' '/usr/lib/*' '*/catch.hpp' --output-file coverage.info || echo "No valid records. Skipped for now"
@@ -77,9 +77,9 @@ test-with-coverage:
   # - cat coverage_summary.txt | grep -o "TOTAL.*%" | grep -o "[0-9]\+\.[0-9]\+%" || echo "Coverage 0.0%"
   # coverage: '/TOTAL.*\s+([0-9]{1,3}\.[0-9]{1,3}\%)/'
   artifacts:
-    name: "code-coverage-report-${CI_COMMIT_REF_NAME}"
+   when: always
     paths:
-      - "$COVERAGE_PATH"
+      - build/coverage_report/
       - build/coverage.xml
     expire_in: 400 days
     reports:
@@ -92,6 +92,7 @@ test-with-coverage:
     - if: '$CI_COMMIT_BRANCH'
   tags:
     - docker-build
+
 
 # This section describes what shall be done to deploy multi-platform Docker images when a tag is created
 release:
