@@ -51,7 +51,7 @@ build:
 # This section will test the project and generate coverage report
 test-with-coverage:
   stage: test
-  image: gcc:latest
+  image: buildpack-deps:bookworm
   before_script: []
   script:
   - apt-get update && apt-get install -y cmake make lcov gcovr \
