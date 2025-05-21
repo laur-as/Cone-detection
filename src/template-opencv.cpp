@@ -118,6 +118,12 @@ int32_t main(int32_t argc, char **argv) {
         }
 
        std::cout << "group_01;" << tStamp << ";Prediction: " << prediction << std::endl;
+
+       if (VERBOSE)
+                {
+                    cv::imshow(sharedMemory->name().c_str(), img);
+                    cv::waitKey(1);
+                }
     }
 
     std::cout << "Correct guesses[within -0.09;+0.09]: " <<  correct << std::endl;
