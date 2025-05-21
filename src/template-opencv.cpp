@@ -141,7 +141,7 @@ int32_t main(int32_t argc, char **argv) {
                         int coneXPos = boundingBox.x + boundingBox.width / 2;
                         blueXPositions.push_back(coneXPos);
                         cv::rectangle(img, boundingBox, cv::Scalar(255, 0, 0), 2);
-                        cv::putText(img, std::to_string(coneXPos), boundingBox.tl(), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(255, 255, 255), 1);
+                        cv::putText(img, "( " + std::to_string(coneXPos) + " )", boundingBox.tl(), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(255, 255, 255), 1);
                     }
                 }
 
@@ -152,7 +152,7 @@ int32_t main(int32_t argc, char **argv) {
                         int coneXPos = boundingBox.x + boundingBox.width / 2;
                         yellowXPositions.push_back(coneXPos);
                         cv::rectangle(img, boundingBox, cv::Scalar(0, 255, 255), 2);
-                        cv::putText(img, std::to_string(coneXPos), boundingBox.tl(), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(255, 255, 255), 1);
+                        cv::putText(img, "( " + std::to_string(coneXPos) + " )", boundingBox.tl(), cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(255, 255, 255), 1);
                     }
                 }
 
@@ -190,7 +190,9 @@ int32_t main(int32_t argc, char **argv) {
                 std::cout << "group_01;" << sampleTimeMicro
                               << ";" << newSteeringAngle
                               << ";" << steeringAngle << std::endl << std::flush;
-                              
+
+                cv::putText(img, "group_01;" + std::to_string(sampleTimeMicro) + ";" + std::to_string(newSteeringAngle) + ";" + std::to_string(steeringAngle), cv::Point(10, 30), cv::FONT_HERSHEY_SIMPLEX, 0.7, cv::Scalar(255, 255, 255), 2);
+
                 if (VERBOSE) {
                     cv::imshow(sharedMemory->name().c_str(), img);
                     cv::waitKey(1);
