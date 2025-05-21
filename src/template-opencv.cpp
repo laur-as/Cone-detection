@@ -37,7 +37,7 @@ int32_t main(int32_t argc, char **argv) {
         (0 == commandlineArguments.count("name")) ||
         (0 == commandlineArguments.count("width")) ||
         (0 == commandlineArguments.count("height"))) {
-        
+
         std::cerr << argv[0] << " attaches to a shared memory area containing an ARGB image." << std::endl;
         std::cerr << "Usage:   " << argv[0] << " --cid=<OD4 session> --name=<name of shared memory area> --width=<width> --height=<height> [--verbose]" << std::endl;
         std::cerr << "Example: " << argv[0] << " --cid=253 --name=img --width=640 --height=480 --verbose" << std::endl;
@@ -50,7 +50,7 @@ int32_t main(int32_t argc, char **argv) {
 
         std::unique_ptr<cluon::SharedMemory> sharedMemory{new cluon::SharedMemory{NAME}};
         if (sharedMemory && sharedMemory->valid()) {
-            std::clog << argv[0] << ": Attached to shared memory '" << sharedMemory->name() 
+            std::clog << argv[0] << ": Attached to shared memory '" << sharedMemory->name()
                       << " (" << sharedMemory->size() << " bytes)." << std::endl;
 
             cluon::OD4Session od4{static_cast<uint16_t>(std::stoi(commandlineArguments["cid"]))};
@@ -92,11 +92,33 @@ int32_t main(int32_t argc, char **argv) {
                 cv::morphologyEx(blueConesMask, blueConesMask, cv::MORPH_CLOSE, cv::Mat(), cv::Point(-1, -1), 2);
                 cv::morphologyEx(yellowConesMask, yellowConesMask, cv::MORPH_CLOSE, cv::Mat(), cv::Point(-1, -1), 2);
 
-                std::vector<std::vector<cv::Point>> blueConts;
-                cv::findContours(blueConesMask, blueConts, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
+                // Find contours
+                std::vector<std::vector<cv::Point>> rawBlueConts, rawYellowConts;
+                cv::findContours(blueConesMask, rawBlueConts, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
+                cv::findContours(yellowConesMask, rawYellowConts, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
 
-                std::vector<std::vector<cv::Point>> yellowConts;
-                cv::findContours(yellowConesMask, yellowConts, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
+                // Filter contours based on shape/size properties
+                auto filterContours = [](const std::vector<std::vector<cv::Point>>& inputContours) {
+                    std::vector<std::vector<cv::Point>> filtered;
+                    for (const auto& contour : inputContours) {
+                        double area = cv::contourArea(contour);
+                        if (area < 100.0 || area > 5000.0) continue;  // Skip too small or large cones
+
+                        cv::Rect rect = cv::boundingRect(contour);
+                        float aspect = static_cast<float>(rect.width) / rect.height;
+                        if (aspect < 0.3 || aspect > 1.5) continue;
+
+                        double extent = area / (rect.width * rect.height);  // Density of contour in bounding box
+                        if (extent < 0.4) continue;
+
+                        filtered.push_back(contour);
+                    }
+                    return filtered;
+                };
+
+                std::vector<std::vector<cv::Point>> blueConts = filterContours(rawBlueConts);
+                std::vector<std::vector<cv::Point>> yellowConts = filterContours(rawYellowConts);
+
 
                 // Get current steering angle from message
                 float steeringAngle = 0.0f;
