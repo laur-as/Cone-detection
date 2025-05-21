@@ -53,10 +53,19 @@ test-with-coverage:
   stage: test
   image: gcc:latest
   before_script: []
-  script:
-    - apt-get update && apt-get install -y cmake make lcov gcovr libopencv-dev libopencv-core-dev libopencv-imgproc-dev libopencv-highgui-dev
+    script:
+    - apt-get update && apt-get install -y cmake make lcov gcovr \
+      libopencv-dev libopencv-core-dev libopencv-imgproc-dev libopencv-highgui-dev \
+      wget unzip
+    - wget https://download.pytorch.org/libtorch/cpu/libtorch-cxx11-abi-shared-with-deps-2.2.2%2Bcpu.zip -O libtorch.zip
+    - unzip libtorch.zip -d /opt/
+    - rm libtorch.zip
+
+    - export Torch_DIR=/opt/libtorch/share/cmake/Torch
+    - export LD_LIBRARY_PATH=/opt/libtorch/lib:$LD_LIBRARY_PATH
+
     - mkdir -p build && cd build
-    - cmake -DENABLE_COVERAGE=ON ..
+    - cmake -DCMAKE_PREFIX_PATH="/opt/libtorch;/usr/lib/x86_64-linux-gnu/cmake/opencv4" -DENABLE_COVERAGE=ON ..
     - make
     - make test || true
     - lcov --capture --directory . --output-file coverage.info
