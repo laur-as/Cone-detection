@@ -52,11 +52,12 @@ test-with-coverage:
   image: gcc:latest
   before_script: []
   script:
-    - apt-get update && apt-get install -y lcov gcovr
-    - mkdir -p build && cd build
-    - cmake -DENABLE_COVERAGE=ON ../src
-    - make
-    - make test || true
+  - apt-get update && apt-get install -y cmake make lcov gcovr
+  - mkdir -p build && cd build
+  - cmake -DENABLE_COVERAGE=ON ../src
+  - make
+  - make test || true
+
   #  Will be readded later
   # - find . -name '*.gcno' -o -name '*.gcda'
   # - lcov --capture --directory . --output-file coverage.info || echo "No coverage data found. Skipped for now"
