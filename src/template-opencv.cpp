@@ -102,14 +102,14 @@ int32_t main(int32_t argc, char **argv) {
 
         // Run inference
         at::Tensor output = model.forward({input}).toTensor();
-        float prediction = output.item<float>();
+        double prediction = output.item<double>();
 
        {
                 std::lock_guard<std::mutex> lck(gsrMutex);
                 std::cout << "main: groundSteering = " << gsr.groundSteering() << std::endl;
                 if(gsr.groundSteering() != 0){
                     all++;
-                    float diff = fabs(gsr.groundSteering() - prediction);
+                    double diff = fabs(gsr.groundSteering() - prediction);
                     if(diff<0.09){
                         correct++;
                     }
@@ -123,7 +123,7 @@ int32_t main(int32_t argc, char **argv) {
     std::cout << "Correct guesses[within -0.09;+0.09]: " <<  correct << std::endl;
     std::cout << "Number of GroundSteeringRequest, which is not zero: "<< all << std::endl;
 
-    float percentage = (correct/(float) all) * 100;
+    double percentage = (correct/(double) all) * 100;
 
     std::cout << "Percentage success rate: " << percentage << std::endl; 
 
