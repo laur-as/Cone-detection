@@ -54,7 +54,7 @@ test-with-coverage:
   script:
     - apt-get update && apt-get install -y cmake make lcov gcovr
     - mkdir -p build && cd build
-    - cmake -DENABLE_COVERAGE=ON ../src
+    - cmake -DENABLE_COVERAGE=ON .
     - make
     - make test
     - lcov --capture --directory . --output-file coverage.info
