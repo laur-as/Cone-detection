@@ -20,12 +20,6 @@ image: docker:24.0.7
 variables:
   DOCKER_HOST: tcp://docker:2375
   DOCKER_TLS_CERTDIR: ""
-  IMAGE_NAME: $CI_REGISTRY_IMAGE:$CI_COMMIT_SHA
-  COVERAGE_PATH: build/coverage_report/
-  TEST_CID: 253
-  TEST_NAME: test_img
-  TEST_WIDTH: 620
-  TEST_HEIGHT: 480
 
 services:
   - docker:24.0.7-dind
@@ -44,8 +38,7 @@ before_script:
 build:
   stage: build
   script:
-    - docker build -f src/Dockerfile -t "$IMAGE_NAME" src/.
-    - docker push "$IMAGE_NAME"
+    - docker build -f src/Dockerfile -t src/.
   rules:
     - if: '$CI_COMMIT_TAG'
       when: never
