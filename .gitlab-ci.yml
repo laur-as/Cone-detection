@@ -38,7 +38,7 @@ before_script:
 build:
   stage: build
   script:
-    - docker build -f src/Dockerfile src/.
+    - docker build -f Dockerfile .
   rules:
     - if: '$CI_COMMIT_TAG'
       when: never         
@@ -88,7 +88,7 @@ test-with-coverage:
 release:
   stage: deploy
   script:
-    - docker build -f src/Dockerfile -t "$CI_REGISTRY_IMAGE":"$CI_COMMIT_TAG" src/.
+    - docker build -f Dockerfile -t "$CI_REGISTRY_IMAGE":"$CI_COMMIT_TAG" .
     - docker push "$CI_REGISTRY_IMAGE":"$CI_COMMIT_TAG"
   only:
     - /^v\d+.\d+.\d+$/

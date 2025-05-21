@@ -125,7 +125,7 @@ int32_t main(int32_t argc, char **argv) {
 
     float percentage = (correct/(float) all) * 100;
 
-    std::cout << "Percentage success rate: " << percentage << std::endl;
+    std::cout << "Percentage success rate: " << percentage << std::endl; 
 
     return 0;
     }
