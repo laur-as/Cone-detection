@@ -3,7 +3,7 @@ FROM ubuntu:24.04
 # Install build and runtime dependencies
 RUN apt-get update && apt-get install -y \
     build-essential cmake wget unzip ca-certificates \
-    libopencv-dev libglib2.0-0 libsm6 libxrender1 libxext6 libgtk2.0-dev \
+    libopencv-dev libglib2.0-0t64 libsm6 libxrender1 libxext6 libgtk2.0-dev \
     && rm -rf /var/lib/apt/lists/*
 
 # Set working directory
