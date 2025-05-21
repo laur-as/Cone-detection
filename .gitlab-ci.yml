@@ -52,7 +52,7 @@ test-with-coverage:
   image: gcc:latest
   before_script: []
   script:
-  - apt-get update && apt-get install -y cmake make lcov gcovr
+  - apt-get update && apt-get install -y cmake make lcov gcovr libopencv-dev libopencv-core-dev libopencv-imgproc-dev libopencv-highgui-dev wget unzip
   - mkdir -p build && cd build
   - cmake -DENABLE_COVERAGE=ON ../src
   - make
