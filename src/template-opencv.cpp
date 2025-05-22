@@ -26,7 +26,25 @@
 #include <mutex>
 #include <numeric>
 #include <iomanip>  // for std::setprecision
-#include <cmath>  // for fabs
+#include <cmath>  // import math library for mathematical operations
+#include <queue>
+#include <fstream>
+
+// define the maximum and minimum value that the steering value can be
+// therefore if the calculation is over this limit we can cap out and be quite sure that a higher/lower value would not be correct
+#define MAXIMUM_ANGLE 0.2500000
+#define MINIMUM_ANGLE -0.2500000
+
+// Move HSV Ranges to global variables
+// Tone down saturation of blueHigh and yellowHigh based on manual experimentation from A14
+cv::Scalar blueLow = cv::Scalar(80, 125, 40);
+cv::Scalar blueHigh = cv::Scalar(135, 255, 180);
+cv::Scalar yellowLow = cv::Scalar(15, 40, 80);
+cv::Scalar yellowHigh = cv::Scalar(40, 180, 255);
+
+// move counters for success calculation to global variables
+int correctPred = 0;
+int validFrames = 0;
 
 
 int32_t main(int32_t argc, char **argv) {
@@ -65,10 +83,17 @@ int32_t main(int32_t argc, char **argv) {
                 gsr = cluon::extractMessage<opendlv::proxy::GroundSteeringRequest>(std::move(env));
             };
             od4.dataTrigger(opendlv::proxy::GroundSteeringRequest::ID(), onGroundSteeringRequest);
+            
+            // Also Subscribe to AngularVelocityReading from the car sensors
+            opendlv::proxy::AngularVelocityReading angularVelocity;
+            std::mutex angularVelocityMutex;
+            auto onAngularVelocityReading = [&angularVelocity, &angularVelocityMutex](cluon::data::Envelope &&env) {
+                std::lock_guard<std::mutex> lck(angularVelocityMutex);
+                angularVelocity = cluon::extractMessage<opendlv::proxy::AngularVelocityReading>(std::move(env));
+            };
+            od4.dataTrigger(opendlv::proxy::AngularVelocityReading::ID(), onAngularVelocityReading);
 
-            // Declaring variables to count average and framecount
-            int countAVG = 0;
-            int frameCount = 0;
+
             
             // Main processing loop
             while (od4.isRunning()) {
@@ -174,10 +199,10 @@ int32_t main(int32_t argc, char **argv) {
                 steeringAngle = gsr.groundSteering();
                 std::cout << "main: groundSteering = " << gsr.groundSteering() << std::endl;
                 if(gsr.groundSteering() != 0){
-                    frameCount++;
+                    validFrames++;
                     double diff = fabs(gsr.groundSteering() - newSteeringAngle);
                     if(diff<0.09){
-                        countAVG++;
+                        correctPred++;
                     }
                 }
                 }
@@ -195,11 +220,11 @@ int32_t main(int32_t argc, char **argv) {
 
             // Variable for percentage 
             double correctnessPercentage = 0.0;
-            if (frameCount > 0) {
-                correctnessPercentage = (static_cast<double>(countAVG) / static_cast<double>(frameCount)) * 100.0;
+            if (validFrames > 0) {
+                correctnessPercentage = (static_cast<double>(correctPred) / static_cast<double>(validFrames)) * 100.0;
             }
 
-            std::cout << countAVG << "::" << frameCount << std::endl;
+            std::cout << correctPred << "::" << validFrames << std::endl;
 
             // Print out percentage
             std::cout << "Correctness (% frames within ±0.09 steering error): "
