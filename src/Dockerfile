@@ -1,5 +1,5 @@
 # Stage 1: Build environment
-FROM alpine:3.19 as builder
+FROM registry.git.chalmers.se/courses/dit638/students/2025-group-01/alpine:3.19 AS builder
 LABEL maintainer="Georgi Penchev guspenge@student.gu.se"
 
 RUN apk add --no-cache \
@@ -19,7 +19,7 @@ RUN mkdir -p build && \
     strip -s template-opencv
 
 # Stage 2: Create runtime image (using minimal Alpine)
-FROM alpine:3.19
+FROM registry.git.chalmers.se/courses/dit638/students/2025-group-01/alpine:3.19
 LABEL maintainer="Georgi Penchev guspenge@student.gu.se"
 
 # Install runtime dependencies for OpenCV
