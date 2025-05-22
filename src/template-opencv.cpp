@@ -253,6 +253,41 @@ private:
     }
 };
 
+// introduce a frame delay system. Main idea behind it is we need to tackle jitter from sudden reactions based on input frames.
+// This way we simulate the way the car drives in the videos by tring to improve the stability of our calculations, i.e. a smooth steering adjustment by averaging out the noise from a couple of frames
+// a lot of improvment was detected when this was introduced in video 145641
+class FrameDelayManager {
+private:
+    std::queue<double> steeringQueue;
+    std::queue<std::time_t> timestampQueue;
+    int queueCounter = 0;
+
+public:
+    bool shouldDelay(bool isForward, int frameCounter) const {
+        return isForward && frameCounter > 1;
+    }
+    
+    void addFrame(double steering, std::time_t timestamp) {
+        steeringQueue.push(steering);
+        timestampQueue.push(timestamp);
+        
+        if (queueCounter < Config::QUEUE_SIZE) {
+            queueCounter++;
+        }
+    }
+    
+    bool hasDelayedFrame() const {
+        return queueCounter >= Config::QUEUE_SIZE && !steeringQueue.empty();
+    }
+    
+    std::pair<double, std::time_t> getDelayedFrame() {
+        auto result = std::make_pair(steeringQueue.front(), timestampQueue.front());
+        steeringQueue.pop();
+        timestampQueue.pop();
+        return result;
+    }
+};
+
 
 class LaneDetectionSystem {
 private:
