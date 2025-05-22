@@ -32,7 +32,7 @@ stages:
 # Display information before we start the build.
 before_script:
   - docker info
-  - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" "$CI_REGISTRY"
+  - echo "$DOCKER_PASSWORD" | docker login -u "$DOCKER_USERNAME" --password-stdin
 
 # This section describes what shall be done to build the project.
 build:
@@ -49,7 +49,7 @@ build:
 # This section will test the project and generate coverage report INSIDE the Docker container
 test-with-coverage:
   stage: test
-  image: gcc:latest
+  image: gcc:12
   before_script: []
   script:
   - apt-get update && apt-get install -y cmake make lcov gcovr libopencv-dev libopencv-core-dev libopencv-imgproc-dev libopencv-highgui-dev wget unzip
