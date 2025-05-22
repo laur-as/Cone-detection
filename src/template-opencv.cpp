@@ -29,23 +29,57 @@
 #include <cmath>  // import math library for mathematical operations
 #include <queue>
 #include <fstream>
+#include <memory>
+#include <algorithm>
 
-// define the maximum and minimum value that the steering value can be
-// therefore if the calculation is over this limit we can cap out and be quite sure that a higher/lower value would not be correct
-#define MAXIMUM_ANGLE 0.2500000
-#define MINIMUM_ANGLE -0.2500000
+// Idea to use namespaces to store all the different variables easily: https://learn.microsoft.com/en-us/cpp/cpp/namespaces-cpp?view=msvc-170
 
-// Move HSV Ranges to global variables
+namespace Config {
+    // define the maximum and minimum value that the steering value can be
+    // therefore if the calculation is over this limit we can cap out and be quite sure that a higher/lower value would not be correct
+    constexpr double MAX_STEERING = 0.25;
+    constexpr double MIN_STEERING = -0.25;
+
+    // region of the top of the image that does not interest us. reduce noise and computation load in this way
+    constexpr int ROI_TOP_OFFSET = 230;
+
+    // size of queue for storing frames
+    constexpr int QUEUE_SIZE = 2;
+
+    // the accuracy needed for a prediction to be valid
+    constexpr double ACCURACY_THRESHOLD = 0.09;
+
+
+    // Move HSV Ranges to global variables
 // Tone down saturation of blueHigh and yellowHigh based on manual experimentation from A14
-cv::Scalar blueLow = cv::Scalar(80, 125, 40);
-cv::Scalar blueHigh = cv::Scalar(135, 255, 180);
-cv::Scalar yellowLow = cv::Scalar(15, 40, 80);
-cv::Scalar yellowHigh = cv::Scalar(40, 180, 255);
+cv::Scalar BLUE_LOW = cv::Scalar(80, 125, 40);
+cv::Scalar BLUE_HIGH = cv::Scalar(135, 255, 180);
+cv::Scalar YELLOW_LOW = cv::Scalar(15, 40, 80);
+cv::Scalar YELLOW_HIGH = cv::Scalar(40, 180, 255);
 
-// move counters for success calculation to global variables
-int correctPred = 0;
-int validFrames = 0;
+    // Move all contour filtering parameters 
+    constexpr double MIN_CONTOUR_AREA = 100.0;
+    constexpr double MAX_CONTOUR_AREA = 8000.0;
+    constexpr double MIN_ASPECT_RATIO = 0.2;
+    constexpr double MAX_ASPECT_RATIO = 2.0;
+    constexpr double MIN_EXTENT = 0.3;
+    constexpr double MIN_CIRCULARITY = 0.3;
 
+     // Steering calculation parameters
+    constexpr double ANGULAR_SCALING = 0.3 / 86.0;
+    constexpr double VISION_GAIN = 0.15;
+    constexpr double ANGULAR_THRESHOLD = 5.0;
+    constexpr double SENSOR_WEIGHT = 0.8;
+    constexpr double VISION_WEIGHT = 0.2;
+
+}
+
+// data structure to represent a singular cone object
+struct ConePosition {
+    int x = 0;
+    int y = 0;
+    cv::Rect boundingBox{};
+};
 
 int32_t main(int32_t argc, char **argv) {
     auto commandlineArguments = cluon::getCommandlineArguments(argc, argv);
