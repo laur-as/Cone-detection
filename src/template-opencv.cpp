@@ -288,41 +288,6 @@ public:
     }
 };
 
-
-
-
-class LaneDetectionSystem {
-private:
-    void setupMessageHandlers() {
-        // Ground steering request handler
-        auto onGroundSteeringRequest = [this](cluon::data::Envelope &&env) {
-            std::lock_guard<std::mutex> lock(sensorData.groundSteeringMutex);
-            auto gsr = cluon::extractMessage<opendlv::proxy::GroundSteeringRequest>(std::move(env));
-            sensorData.groundSteering = gsr.groundSteering();
-        };
-        od4Session.dataTrigger(opendlv::proxy::GroundSteeringRequest::ID(), onGroundSteeringRequest);
-        
-        // Angular velocity handler
-        auto onAngularVelocityReading = [this](cluon::data::Envelope &&env) {
-            std::lock_guard<std::mutex> lock(sensorData.angularVelocityMutex);
-            auto avr = cluon::extractMessage<opendlv::proxy::AngularVelocityReading>(std::move(env));
-            sensorData.angularVelocity = avr.angularVelocityZ();
-        };
-        od4Session.dataTrigger(opendlv::proxy::AngularVelocityReading::ID(), onAngularVelocityReading);
-    }
-    
-    void getSensorData(double& groundSteering, double& angularVelocity) {
-        {
-            std::lock_guard<std::mutex> lock(sensorData.groundSteeringMutex);
-            groundSteering = sensorData.groundSteering;
-        }
-        {
-            std::lock_guard<std::mutex> lock(sensorData.angularVelocityMutex);
-            angularVelocity = sensorData.angularVelocity;
-        }
-    }
-};
-
 // intoduce a class for basic utility printing of our info and our success percentage to the console
 class OutputManager {
 public:
@@ -390,10 +355,154 @@ public:
 };
 
 
-int32_t main(int32_t argc, char **argv) {
-    auto commandlineArguments = cluon::getCommandlineArguments(argc, argv);
+class MainSystem {
+private:
+    // add classes and sharedMemory space and OD4 Session so they are accessible here
+    std::unique_ptr<cluon::SharedMemory> sharedMemory;
+    cluon::OD4Session od4Session;
+    SensorData sensorData;
+    ImageProcessor imageProcessor;
+    FrameDelayManager delayManager;
+    OutputManager outputManager;
+    AccuracyMetrics accuracyMetrics;
     
-    // Validate command line arguments
+    // add state variables for queue of time stamps and determening direction of video/car
+    std::time_t previousTimeStamp = 0;
+    bool isForward = true;
+    int frameCounter = 0;
+
+private:
+    void setupMessageHandlers() {
+        // Ground steering request handler
+        auto onGroundSteeringRequest = [this](cluon::data::Envelope &&env) {
+            std::lock_guard<std::mutex> lock(sensorData.groundSteeringMutex);
+            auto gsr = cluon::extractMessage<opendlv::proxy::GroundSteeringRequest>(std::move(env));
+            sensorData.groundSteering = gsr.groundSteering();
+        };
+        od4Session.dataTrigger(opendlv::proxy::GroundSteeringRequest::ID(), onGroundSteeringRequest);
+        
+        // Angular velocity handler
+        auto onAngularVelocityReading = [this](cluon::data::Envelope &&env) {
+            std::lock_guard<std::mutex> lock(sensorData.angularVelocityMutex);
+            auto avr = cluon::extractMessage<opendlv::proxy::AngularVelocityReading>(std::move(env));
+            sensorData.angularVelocity = avr.angularVelocityZ();
+        };
+        od4Session.dataTrigger(opendlv::proxy::AngularVelocityReading::ID(), onAngularVelocityReading);
+    }
+
+    FrameData captureFrame(uint32_t width, uint32_t height) {
+        FrameData frameData;
+        
+        sharedMemory->wait();
+        sharedMemory->lock();
+        {
+            cv::Mat wrapped(height, width, CV_8UC4, sharedMemory->data());
+            frameData.image = wrapped.clone();
+            
+            auto timeStamp = sharedMemory->getTimeStamp();
+            if (timeStamp.first) {
+                auto currentTimeStamp = cluon::time::toMicroseconds(timeStamp.second);
+                if (currentTimeStamp != previousTimeStamp) {
+                    frameData.timestamp = currentTimeStamp;
+                    frameData.isValid = true;
+                }
+            }
+        }
+        sharedMemory->unlock();
+        
+        return frameData;
+    }
+    
+    void updateDirectionState(std::time_t currentTimeStamp) {
+        if (frameCounter < 1) {
+            frameCounter++;
+            previousTimeStamp = currentTimeStamp;
+        } else if (frameCounter == 1) {
+            isForward = (previousTimeStamp < currentTimeStamp);
+            frameCounter++;
+        }
+    }
+    
+    void getSensorData(double& groundSteering, double& angularVelocity) {
+        {
+            std::lock_guard<std::mutex> lock(sensorData.groundSteeringMutex);
+            groundSteering = sensorData.groundSteering;
+        }
+        {
+            std::lock_guard<std::mutex> lock(sensorData.angularVelocityMutex);
+            angularVelocity = sensorData.angularVelocity;
+        }
+    }
+
+     void handleOutput(const FrameData& frameData, const ImageProcessor::ProcessingResult& result, double groundSteering) {
+        accuracyMetrics.update(result.predictedSteering, groundSteering);
+        
+        if (delayManager.shouldDelay(isForward, frameCounter)) {
+            delayManager.addFrame(groundSteering, frameData.timestamp);
+            
+            if (delayManager.hasDelayedFrame()) {
+                std::pair<double, std::time_t> delayedData = delayManager.getDelayedFrame();
+                outputManager.writeOutput(delayedData.second, delayedData.first, result.predictedSteering);
+            }
+        } else {
+            outputManager.writeOutput(frameData.timestamp, groundSteering, result.predictedSteering);
+        }
+    }
+    
+    void displayDebugInfo(cv::Mat& image, const ImageProcessor::ProcessingResult& result) {
+        imageProcessor.drawDetections(image, result.blueCones, result.yellowCones);
+        
+        cv::Rect roi(0, Config::ROI_TOP_OFFSET, image.cols, image.rows - Config::ROI_TOP_OFFSET);
+        cv::Mat imageROI = image(roi);
+        
+        cv::imshow(sharedMemory->name().c_str(), image);
+        cv::imshow("ROI", imageROI);
+        cv::waitKey(1);
+    }
+
+
+public:
+    MainSystem(const std::string& sharedMemoryName, uint16_t cid)
+        : sharedMemory(std::make_unique<cluon::SharedMemory>(sharedMemoryName)),
+          od4Session(cid) {
+        setupMessageHandlers();
+    }
+    
+    bool initialize() {
+        return sharedMemory && sharedMemory->valid();
+    }
+    
+    void run(uint32_t width, uint32_t height, bool verbose) {
+        while (od4Session.isRunning()) {
+            auto frameData = captureFrame(width, height);
+            if (!frameData.isValid) continue;
+            
+            updateDirectionState(frameData.timestamp);
+            
+            double groundSteering, angularVelocity;
+            getSensorData(groundSteering, angularVelocity);
+            
+            auto processingResult = imageProcessor.processFrame(frameData.image, angularVelocity);
+            
+            if (verbose) {
+                displayDebugInfo(frameData.image, processingResult);
+            }
+            
+            handleOutput(frameData, processingResult, groundSteering);
+            
+            previousTimeStamp = frameData.timestamp;
+        }
+        
+        outputManager.printAccuracyMetrics(accuracyMetrics);
+    }
+    
+};
+
+
+int32_t main(int32_t argc, char **argv) {
+
+    // Parse the command line parameters as we require the user to specify some mandatory information on startup.
+    auto commandlineArguments = cluon::getCommandlineArguments(argc, argv);
     if (commandlineArguments.count("cid") == 0 ||
         commandlineArguments.count("name") == 0 ||
         commandlineArguments.count("width") == 0 ||
@@ -405,24 +514,23 @@ int32_t main(int32_t argc, char **argv) {
         return 1;
     }
     
-    // Parse arguments
+    // Extract the values from the command line parameters
     const std::string name = commandlineArguments["name"];
     const uint32_t width = static_cast<uint32_t>(std::stoi(commandlineArguments["width"]));
     const uint32_t height = static_cast<uint32_t>(std::stoi(commandlineArguments["height"]));
     const uint16_t cid = static_cast<uint16_t>(std::stoi(commandlineArguments["cid"]));
     const bool verbose = commandlineArguments.count("verbose") != 0;
-    
-   /*
+   
+   // initalize the system 
+   MainSystem system(name, cid);
     
     if (!system.initialize()) {
         std::cerr << argv[0] << ": Shared memory not valid" << std::endl;
         return 1;
     }
     
-    std::clog << argv[0] << ": Successfully initialized lane detection system" << std::endl;
+    std::clog << argv[0] << ": Successfully initialized system" << std::endl;
     system.run(width, height, verbose);
-    
-    */
 
     return 0;
 }
