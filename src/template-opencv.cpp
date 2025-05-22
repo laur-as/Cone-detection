@@ -26,6 +26,7 @@
 #include <mutex>
 #include <numeric>
 #include <iomanip>  // for std::setprecision
+#include <cmath>  // for fabs
 
 
 int32_t main(int32_t argc, char **argv) {
@@ -124,14 +125,6 @@ int32_t main(int32_t argc, char **argv) {
                 std::vector<std::vector<cv::Point>> blueConts = filterContours(rawBlueConts);
                 std::vector<std::vector<cv::Point>> yellowConts = filterContours(rawYellowConts);
 
-
-                // Get current steering angle from message
-                double steeringAngle = 0.0;
-                {
-                    std::lock_guard<std::mutex> lck(gsrMutex);
-                    steeringAngle = gsr.groundSteering();
-                }
-
                 std::vector<int> blueXPositions;
                 std::vector<int> yellowXPositions;
 
@@ -167,35 +160,34 @@ int32_t main(int32_t argc, char **argv) {
                     double error = laneCenterX - imageCenterX;
                     double normalizedError = error / imageCenterX;
 
-                    if (normalizedError < -1.0) normalizedError = -1.0;
-                    else if (normalizedError > 1.0) normalizedError = 1.0;
-
                     // Variable for degrees car is supposed to turn 
-                    double estimated = 0.002;
+                    double estimated = 0.02;
 
                     newSteeringAngle = estimated * normalizedError;
-                    
-                    // 
-                    if (newSteeringAngle > 1.0) newSteeringAngle = 1.0;
-                    else if (newSteeringAngle < -1.0) newSteeringAngle = -1.0;
 
-                    // Check if steeringAngle is acceptable 
-                    if (std::abs(steeringAngle) > 0.001) {
-                        double diff = std::abs(newSteeringAngle - steeringAngle);
-                        double maxDeviation = 0.09;
-                        if (diff <= maxDeviation) { // Check if diff is acceptable
-                            countAVG++;  // Count correct frames
-                        }
-                        frameCount++;  // Only count frames where real steering angle is not zero
-                    }
                 }
 
-                // Print out relevant information in window
-                if (VERBOSE) {
-                    std::cout << "group_01;" << sampleTimeMicro
+                // Get current steering angle from message
+                double steeringAngle = 0.0;
+                {
+                std::lock_guard<std::mutex> lck(gsrMutex);
+                steeringAngle = gsr.groundSteering();
+                std::cout << "main: groundSteering = " << gsr.groundSteering() << std::endl;
+                if(gsr.groundSteering() != 0){
+                    frameCount++;
+                    double diff = fabs(gsr.groundSteering() - newSteeringAngle);
+                    if(diff<0.09){
+                        countAVG++;
+                    }
+                }
+                }
+
+                std::cout << "group_01;" << sampleTimeMicro
                               << ";" << newSteeringAngle
                               << ";" << steeringAngle << std::endl << std::flush;
 
+                // Print out relevant information in window
+                if (VERBOSE) {
                     cv::imshow(sharedMemory->name().c_str(), img);
                     cv::waitKey(1);
                 }
@@ -206,6 +198,8 @@ int32_t main(int32_t argc, char **argv) {
             if (frameCount > 0) {
                 correctnessPercentage = (static_cast<double>(countAVG) / static_cast<double>(frameCount)) * 100.0;
             }
+
+            std::cout << countAVG << "::" << frameCount << std::endl;
 
             // Print out percentage
             std::cout << "Correctness (% frames within ±0.09 steering error): "
