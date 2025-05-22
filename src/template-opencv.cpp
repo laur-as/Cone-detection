@@ -81,6 +81,38 @@ struct ConePosition {
     cv::Rect boundingBox{};
 };
 
+class LaneDetectionSystem {
+private:
+    void setupMessageHandlers() {
+        // Ground steering request handler
+        auto onGroundSteeringRequest = [this](cluon::data::Envelope &&env) {
+            std::lock_guard<std::mutex> lock(sensorData.groundSteeringMutex);
+            auto gsr = cluon::extractMessage<opendlv::proxy::GroundSteeringRequest>(std::move(env));
+            sensorData.groundSteering = gsr.groundSteering();
+        };
+        od4Session.dataTrigger(opendlv::proxy::GroundSteeringRequest::ID(), onGroundSteeringRequest);
+        
+        // Angular velocity handler
+        auto onAngularVelocityReading = [this](cluon::data::Envelope &&env) {
+            std::lock_guard<std::mutex> lock(sensorData.angularVelocityMutex);
+            auto avr = cluon::extractMessage<opendlv::proxy::AngularVelocityReading>(std::move(env));
+            sensorData.angularVelocity = avr.angularVelocityZ();
+        };
+        od4Session.dataTrigger(opendlv::proxy::AngularVelocityReading::ID(), onAngularVelocityReading);
+    }
+    
+    void getSensorData(double& groundSteering, double& angularVelocity) {
+        {
+            std::lock_guard<std::mutex> lock(sensorData.groundSteeringMutex);
+            groundSteering = sensorData.groundSteering;
+        }
+        {
+            std::lock_guard<std::mutex> lock(sensorData.angularVelocityMutex);
+            angularVelocity = sensorData.angularVelocity;
+        }
+    }
+};
+
 int32_t main(int32_t argc, char **argv) {
     auto commandlineArguments = cluon::getCommandlineArguments(argc, argv);
     
