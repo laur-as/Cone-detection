@@ -1,33 +1,36 @@
 #ifndef STEERINGCONTROLLER_HPP
 #define STEERINGCONTROLLER_HPP
 
-#include <string>
 #include <memory>
-#include <cstdint>
+#include <string>
 #include "cluon-complete.hpp"
+#include <opencv2/core.hpp>
+#include "DirectionDetector.hpp"
 #include "SensorHandler.hpp"
 #include "ImageProcessor.hpp"
-#include "DirectionDetector.hpp"
+#
 
 class SteeringController {
-public:
-    SteeringController(cluon::OD4Session& od4, const std::string& memoryName, uint32_t width, uint32_t height, bool verbose);
-
-    void run();
-    void processFrame();
-    void setupOD4Triggers();
-
 private:
     cluon::OD4Session& m_od4;
     std::unique_ptr<cluon::SharedMemory> m_sharedMemory;
     uint32_t m_width;
     uint32_t m_height;
     bool m_verbose;
+    
+    DirectionDetector m_directionDetector;
     SensorHandler m_sensorHandler;
     ImageProcessor m_imageProcessor;
-    DirectionDetector m_directionDetector;
-
-    double m_currentSteering;
+    SteeringCalculator m_steeringCalculator;
+    
+    void setupOD4Triggers();
+    void processFrame();
+    
+public:
+    SteeringController(cluon::OD4Session& od4, const std::string& memoryName, 
+                      uint32_t width, uint32_t height, bool verbose);
+    
+    void run();
 };
 
-#endif
+#endif // STEERINGCONTROLLER_HPP
