@@ -289,6 +289,8 @@ public:
 };
 
 
+
+
 class LaneDetectionSystem {
 private:
     void setupMessageHandlers() {
@@ -320,6 +322,73 @@ private:
         }
     }
 };
+
+// intoduce a class for basic utility printing of our info and our success percentage to the console
+class OutputManager {
+public:
+
+    void writeOutput(std::time_t timestamp, double groundSteering, double predictedSteering) {
+        std::cout << "group_01;" << timestamp << ";" << predictedSteering << std::endl;
+    }
+    
+    void printAccuracyMetrics(const AccuracyMetrics& metrics) {
+        std::cout << metrics.correctFrames << "::" << metrics.totalFrames << std::endl;
+        std::cout << "Correctness (% frames within ±" << Config::ACCURACY_THRESHOLD 
+                  << " steering error): " << std::fixed << std::setprecision(2) 
+                  << metrics.getPercentage() << "%" << std::endl;
+    }
+};
+
+
+// refactor rest of functionality into ImageProcessor, also has some utility stored inside
+class ImageProcessor {
+private:
+    ConeDetector coneDetector;
+    SteeringCalculator steeringCalculator;
+    
+public:
+    struct ProcessingResult {
+        std::vector<ConePosition> blueCones{};
+        std::vector<ConePosition> yellowCones{};
+        double predictedSteering = 0.0;
+    };
+    
+    ProcessingResult processFrame(const cv::Mat& image, double angularVelocity) {
+        ProcessingResult result;
+        
+        // Create ROI
+        cv::Rect roi(0, Config::ROI_TOP_OFFSET, image.cols, image.rows - Config::ROI_TOP_OFFSET);
+        cv::Mat imageROI = image(roi);
+        
+        // Detect cones
+        result.blueCones = coneDetector.detectCones(imageROI, Config::BLUE_LOW, Config::BLUE_HIGH);
+        result.yellowCones = coneDetector.detectCones(imageROI, Config::YELLOW_LOW, Config::YELLOW_HIGH);
+        
+        // Calculate steering
+        result.predictedSteering = steeringCalculator.calculateSteering(
+            result.blueCones, result.yellowCones, angularVelocity, imageROI.cols);
+        
+        return result;
+    }
+    
+    void drawDetections(cv::Mat& image, const std::vector<ConePosition>& blueCones,
+                       const std::vector<ConePosition>& yellowCones) {
+        // Draw blue cones
+        for (const auto& cone : blueCones) {
+            cv::Rect adjustedRect = cone.boundingBox;
+            adjustedRect.y += Config::ROI_TOP_OFFSET;
+            cv::rectangle(image, adjustedRect, cv::Scalar(255, 0, 0), 2);
+        }
+        
+        // Draw yellow cones
+        for (const auto& cone : yellowCones) {
+            cv::Rect adjustedRect = cone.boundingBox;
+            adjustedRect.y += Config::ROI_TOP_OFFSET;
+            cv::rectangle(image, adjustedRect, cv::Scalar(0, 255, 255), 2);
+        }
+    }
+};
+
 
 int32_t main(int32_t argc, char **argv) {
     auto commandlineArguments = cluon::getCommandlineArguments(argc, argv);
