@@ -124,6 +124,65 @@ struct AccuracyMetrics {
     }
 };
 
+// create class to extract cone detection functionality
+class ConeDetector {
+public:
+        std::vector<ConePosition> detectCones(const cv::Mat& image, const cv::Scalar& lowRange, 
+                                         const cv::Scalar& highRange) const {
+        cv::Mat hsv, mask;
+        cv::cvtColor(image, hsv, cv::COLOR_BGR2HSV);
+        cv::inRange(hsv, lowRange, highRange, mask);
+        
+        // Morphological operations for noise reduction
+        cv::Mat kernel = cv::getStructuringElement(cv::MORPH_ELLIPSE, cv::Size(5, 5));
+        cv::morphologyEx(mask, mask, cv::MORPH_CLOSE, kernel, cv::Point(-1, -1), 2);
+        cv::morphologyEx(mask, mask, cv::MORPH_OPEN, kernel);
+        
+        // Find and filter contours
+        std::vector<std::vector<cv::Point>> contours;
+        cv::findContours(mask, contours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
+        
+        return filterContours(contours);
+    }
+
+private:
+    std::vector<ConePosition> filterContours(const std::vector<std::vector<cv::Point>>& contours) const {
+        std::vector<ConePosition> validCones;
+        
+        for (const auto& contour : contours) {
+            if (!isValidCone(contour)) continue;
+            
+            cv::Rect boundingBox = cv::boundingRect(contour);
+            ConePosition cone;
+            cone.x = boundingBox.x + boundingBox.width / 2;
+            cone.y = boundingBox.y + boundingBox.height / 2;
+            cone.boundingBox = boundingBox;
+            
+            validCones.push_back(cone);
+        }
+        
+        return validCones;
+    }
+    
+    bool isValidCone(const std::vector<cv::Point>& contour) const {
+        double area = cv::contourArea(contour);
+        if (area < Config::MIN_CONTOUR_AREA || area > Config::MAX_CONTOUR_AREA) return false;
+        
+        cv::Rect rect = cv::boundingRect(contour);
+        double aspectRatio = static_cast<double>(rect.width) / rect.height;
+        if (aspectRatio < Config::MIN_ASPECT_RATIO || aspectRatio > Config::MAX_ASPECT_RATIO) return false;
+        
+        double extent = area / (rect.width * rect.height);
+        if (extent < Config::MIN_EXTENT) return false;
+        
+        double perimeter = cv::arcLength(contour, true);
+        double circularity = (4 * M_PI * area) / (perimeter * perimeter);
+        if (circularity < Config::MIN_CIRCULARITY) return false;
+        
+        return true;
+    }
+};
+
 
 class LaneDetectionSystem {
 private:
