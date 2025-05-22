@@ -184,6 +184,76 @@ private:
 };
 
 
+// create class to extract functionality for calculating steering
+class SteeringCalculator {
+public:
+    double calculateSteering(const std::vector<ConePosition>& blueCones,
+                           const std::vector<ConePosition>& yellowCones,
+                           double angularVelocity, int imageWidth) const {
+        double sensorSteering = calculateSensorBasedSteering(angularVelocity);
+        double visionSteering = calculateVisionBasedSteering(blueCones, yellowCones, imageWidth);
+        
+        return fuseSteering(sensorSteering, visionSteering, angularVelocity);
+    }
+
+private:
+    double calculateSensorBasedSteering(double angularVelocity) const {
+        return angularVelocity * Config::ANGULAR_SCALING;
+    }
+    
+    double calculateVisionBasedSteering(const std::vector<ConePosition>& blueCones,
+                                      const std::vector<ConePosition>& yellowCones,
+                                      int imageWidth) const {
+        if (blueCones.empty() || yellowCones.empty()) return 0.0;
+        
+        double avgBlueX = calculateAverageX(blueCones);
+        double avgYellowX = calculateAverageX(yellowCones);
+        
+        double laneCenterX = (avgBlueX + avgYellowX) / 2.0;
+        double imageCenterX = static_cast<double>(imageWidth) / 2.0;
+        double error = laneCenterX - imageCenterX;
+        double normalizedError = error / imageCenterX;
+        
+        return Config::VISION_GAIN * normalizedError;
+    }
+    
+    double calculateAverageX(const std::vector<ConePosition>& cones) const {
+        if (cones.empty()) return 0.0;
+        
+        double sum = std::accumulate(cones.begin(), cones.end(), 0.0,
+                                   [](double acc, const ConePosition& cone) {
+                                       return acc + cone.x;
+                                   });
+        return sum / cones.size();
+    }
+    
+    double fuseSteering(double sensorSteering, double visionSteering, double angularVelocity) const {
+        double result;
+        
+        if (std::abs(angularVelocity) > Config::ANGULAR_THRESHOLD) {
+            // Prioritize sensor data when significant angular velocity is detected
+            if (std::abs(visionSteering) > 0.01) {
+                result = Config::SENSOR_WEIGHT * sensorSteering + Config::VISION_WEIGHT * visionSteering;
+            } else {
+                result = sensorSteering;
+            }
+        } else {
+            // Fall back to vision-based steering
+            result = visionSteering;
+        }
+        
+        // Apply steering limits
+        if (result > Config::MAX_STEERING) {
+            result = Config::MAX_STEERING;
+        } else if (result < Config::MIN_STEERING) {
+            result = Config::MIN_STEERING;
+        }
+        
+        return result;
+    }
+};
+
+
 class LaneDetectionSystem {
 private:
     void setupMessageHandlers() {
