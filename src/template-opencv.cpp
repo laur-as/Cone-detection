@@ -81,6 +81,50 @@ struct ConePosition {
     cv::Rect boundingBox{};
 };
 
+// data structure to represent the data from sensors
+struct SensorData {
+    double groundSteering = 0.0;
+    double angularVelocity = 0.0;
+
+    // synchronize the access to the sensor values so that the values are safe to read and write from multiple threads
+    mutable std::mutex groundSteeringMutex;
+    mutable std::mutex angularVelocityMutex;
+    
+    // copy and assignment is deleted, so therefore I can safely move an object of this type bu I cant copy it. This is useful so we can use it in the vectors
+    SensorData() = default;
+    SensorData(const SensorData&) = delete;
+    SensorData& operator=(const SensorData&) = delete;
+    SensorData(SensorData&&) = default;
+    SensorData& operator=(SensorData&&) = default;
+};
+
+// data structure to represent a singular frame
+struct FrameData {
+    cv::Mat image{};
+    std::time_t timestamp = 0;
+    bool isValid = false;
+};
+
+// data structure to represent utils for measuring accuracy of our approach
+struct AccuracyMetrics {
+    int correctFrames = 0;
+    int totalFrames = 0;
+    
+    void update(double predicted, double actual) {
+        if (std::fabs(actual) > 1e-9) {  // Use epsilon based on this stackoverflow thread to tackle warning when comparing double to 0: https://stackoverflow.com/questions/19837576/comparing-floating-point-number-to-zero
+            totalFrames++;
+            if (std::fabs(actual - predicted) < Config::ACCURACY_THRESHOLD) {
+                correctFrames++;
+            }
+        }
+    }
+    
+    double getPercentage() const {
+        return totalFrames > 0 ? (static_cast<double>(correctFrames) / totalFrames) * 100.0 : 0.0;
+    }
+};
+
+
 class LaneDetectionSystem {
 private:
     void setupMessageHandlers() {
