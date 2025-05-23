@@ -32,15 +32,13 @@ stages:
 # Display information before we start the build.
 before_script:
   - docker info
-  - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
-   - apt-get update && apt-get install -y lcov gcovr cmake \
-    libopencv-dev libopencv-core-dev libopencv-imgproc-dev libopencv-highgui-dev
+  - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" "$CI_REGISTRY"
 
 # This section describes what shall be done to build the project.
 build:
   stage: build
   script:
-    - docker build -f Dockerfile .
+    - docker build -f src/Dockerfile src/.
   rules:
     - if: '$CI_COMMIT_TAG'
       when: never
@@ -48,24 +46,18 @@ build:
   tags:
     - docker-build
 
-# This section will test the project and generate coverage report
+# This section will test the project and generate coverage report INSIDE the Docker container
 test-with-coverage:
   stage: test
-  image: gcc:latest
+  image: gcc:12
   before_script: []
   script:
   - apt-get update && apt-get install -y cmake make lcov gcovr libopencv-dev libopencv-core-dev libopencv-imgproc-dev libopencv-highgui-dev wget unzip
-  - wget https://download.pytorch.org/libtorch/cpu/libtorch-cxx11-abi-shared-with-deps-2.2.2%2Bcpu.zip -O libtorch.zip
-  - unzip libtorch.zip -d /opt/
-  - rm libtorch.zip
-
-  - export Torch_DIR=/opt/libtorch/share/cmake/Torch
-  - export LD_LIBRARY_PATH=/opt/libtorch/lib:$LD_LIBRARY_PATH
-
   - mkdir -p build && cd build
-  - cmake -DCMAKE_PREFIX_PATH="/opt/libtorch;/usr/lib/x86_64-linux-gnu/cmake/opencv4" -DENABLE_COVERAGE=ON ..
+  - cmake -DENABLE_COVERAGE=ON ../src
   - make
   - make test || true
+
   #  Will be readded later
   # - find . -name '*.gcno' -o -name '*.gcda'
   # - lcov --capture --directory . --output-file coverage.info || echo "No coverage data found. Skipped for now"
@@ -81,8 +73,8 @@ test-with-coverage:
   artifacts:
     when: always
     paths:
-      - build/coverage_report/
-      - build/coverage.xml
+    - build/coverage_report/
+    - build/coverage.xml
     expire_in: 400 days
     reports:
       coverage_report:
@@ -94,6 +86,9 @@ test-with-coverage:
     - if: '$CI_COMMIT_BRANCH'
   tags:
     - docker-build
+
+
+
 
 # This section describes what shall be done to deploy multi-platform Docker images when a tag is created
 release:
@@ -107,13 +102,13 @@ release:
     - curl -L "https://github.com/docker/buildx/releases/download/${BUILDX_VERSION}/buildx-${BUILDX_VERSION}.linux-amd64" -o $HOME/.docker/cli-plugins/docker-buildx
     - chmod +x $HOME/.docker/cli-plugins/docker-buildx
     - docker buildx version
-    
+
     # Create and use a new builder instance
     - docker buildx create --use --name multiplatform-builder
     - docker buildx inspect --bootstrap
-    
+
     # Build and push multi-platform image
-    - docker buildx build --platform linux/amd64,linux/arm/v7 -f Dockerfile -t "$CI_REGISTRY_IMAGE":"$CI_COMMIT_TAG" --push .
+    - docker buildx build --platform linux/amd64,linux/arm/v7         -t "$CI_REGISTRY_IMAGE:$CI_COMMIT_TAG"         --push         -f src/Dockerfile src/.
   rules:
     - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/'
   needs:
