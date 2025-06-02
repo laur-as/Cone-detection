@@ -20,6 +20,10 @@ image: docker:24.0.7
 variables:
   DOCKER_HOST: tcp://docker:2375
   DOCKER_TLS_CERTDIR: ""
+  RECORDINGS_DIR: "recordings"
+  RESULTS_DIR: "results"
+  PREVIOUS_RESULTS_DIR: "previous_results"
+  CHARTS_DIR: "charts"
 
 services:
   - docker:24.0.7-dind
@@ -27,6 +31,9 @@ services:
 stages:
   - build
   - test
+  - performance_current   
+  - performance_previous  
+  - performance_analysis  
   - deploy
 
 # Display information before we start the build.
@@ -88,7 +95,106 @@ test-with-coverage:
     - docker-build
 
 
+  # Test current commit performance
+performance_current:
+  stage: performance_current
+  script:
+    - docker build -t steering-algorithm:${CI_COMMIT_SHA} -f src/Dockerfile src/.
+    - mkdir -p ${RESULTS_DIR}
+    - |
+      for recording in ${RECORDINGS_DIR}/*.rec; do
+        if [ -f "$recording" ]; then
+          basename=$(basename "$recording" .rec)
+          echo "Processing $basename with current commit..."
+          
+          # Run the algorithm container with the recording
+          docker run --rm \
+            -v $(pwd)/${RECORDINGS_DIR}:/recordings \
+            -v $(pwd)/${RESULTS_DIR}:/results \
+            steering-algorithm:${CI_COMMIT_SHA} \
+            sh -c "./template-opencv --cid=253 --name=img --width=640 --height=480 --recording=recordings/${basename}.rec --output=previous_results/${basename}_previous.csv"
+        fi
+      done
+  artifacts:
+    paths:
+      - ${RESULTS_DIR}/
+    expire_in: 1 day
+  rules:
+    - if: '$CI_COMMIT_TAG'
+      when: never
+    - if: '$CI_COMMIT_BRANCH'
+  tags:
+    - docker-build
 
+# Get previous commit and test its performance
+performance_previous:
+  stage: performance_previous
+  script:
+    # Get previous commit
+    - git fetch --depth=2
+    - export PREVIOUS_COMMIT=$(git rev-parse HEAD~1)
+    - echo "Testing previous commit: ${PREVIOUS_COMMIT}"
+    
+    # Checkout previous commit
+    - git stash || true
+    - git checkout ${PREVIOUS_COMMIT}
+    
+    # Build previous version
+    - docker build -t steering-algorithm:${PREVIOUS_COMMIT} -f src/Dockerfile src/.
+    
+    # Switch back to current commit to access recordings
+    - git checkout ${CI_COMMIT_SHA}
+    
+    - mkdir -p ${PREVIOUS_RESULTS_DIR}
+    - |
+      for recording in ${RECORDINGS_DIR}/*.rec; do
+        if [ -f "$recording" ]; then
+          basename=$(basename "$recording" .rec)
+          echo "Processing $basename with previous commit..."
+          
+          docker run --rm \
+            -v $(pwd)/${RECORDINGS_DIR}:/recordings \
+            -v $(pwd)/${PREVIOUS_RESULTS_DIR}:/results \
+            steering-algorithm:${PREVIOUS_COMMIT} \
+            sh -c "./template-opencv --cid=253 --name=img --width=640 --height=480 --recording=recordings/${basename}.rec --output=previous_results/${basename}_previous.csv"
+        fi
+      done
+  dependencies:
+    - performance_current
+  artifacts:
+    paths:
+      - ${PREVIOUS_RESULTS_DIR}/
+    expire_in: 1 day
+  rules:
+    - if: '$CI_COMMIT_TAG'
+      when: never
+    - if: '$CI_COMMIT_BRANCH'
+  tags:
+    - docker-build
+
+# Generate performance analysis charts
+performance_analysis:
+  stage: performance_analysis
+  image: python:3.9
+  before_script: []
+  dependencies:
+    - performance_current
+    - performance_previous
+  script:
+    - pip install pandas matplotlib numpy
+    - mkdir -p ${CHARTS_DIR}
+    - python scripts/generate_charts.py
+    - echo "Performance analysis completed. Check artifacts for charts."
+  artifacts:
+    paths:
+      - ${CHARTS_DIR}/
+    expire_in: 1 week
+  rules:
+    - if: '$CI_COMMIT_TAG'
+      when: never
+    - if: '$CI_COMMIT_BRANCH'
+  tags:
+    - docker-build  
 
 # This section describes what shall be done to deploy multi-platform Docker images when a tag is created
 release:

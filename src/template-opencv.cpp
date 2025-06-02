@@ -539,15 +539,18 @@ void handleOutput(const FrameData& frameData, const ImageProcessor::ProcessingRe
 int32_t main(int32_t argc, char **argv) {
     auto commandlineArguments = cluon::getCommandlineArguments(argc, argv);
     if (commandlineArguments.count("cid") == 0 ||
-        commandlineArguments.count("name") == 0 ||
-        commandlineArguments.count("width") == 0 ||
-        commandlineArguments.count("height") == 0) {
-        
-        std::cerr << argv[0] << " attaches to a shared memory area containing an ARGB image." << std::endl;
-        std::cerr << "Usage:   " << argv[0] << " --cid=<OD4 session> --name=<name> --width=<width> --height=<height> [--output=<csv_file>] [--verbose]" << std::endl;
-        return 1;
-    }
+    commandlineArguments.count("name") == 0 ||
+    commandlineArguments.count("width") == 0 ||
+    commandlineArguments.count("height") == 0) {
     
+    std::cerr << "Usage: " << argv[0] 
+              << " --cid=<OD4 session> --name=<name> --width=<width> --height=<height>"
+              << " [--recording=<rec_file>] [--output=<csv_file>] [--verbose]" << std::endl;
+    return 1;
+}
+
+    const std::string recording = commandlineArguments.count("recording") ? commandlineArguments["recording"] : "";
+    const std::string outputFile = commandlineArguments.count("output") ? commandlineArguments["output"] : "";
     const std::string name = commandlineArguments["name"];
     const uint32_t width = static_cast<uint32_t>(std::stoi(commandlineArguments["width"]));
     const uint32_t height = static_cast<uint32_t>(std::stoi(commandlineArguments["height"]));
