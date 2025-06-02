@@ -537,8 +537,6 @@ void handleOutput(const FrameData& frameData, const ImageProcessor::ProcessingRe
 
 
 int32_t main(int32_t argc, char **argv) {
-
-    // Parse the command line parameters as we require the user to specify some mandatory information on startup.
     auto commandlineArguments = cluon::getCommandlineArguments(argc, argv);
     if (commandlineArguments.count("cid") == 0 ||
         commandlineArguments.count("name") == 0 ||
@@ -546,20 +544,18 @@ int32_t main(int32_t argc, char **argv) {
         commandlineArguments.count("height") == 0) {
         
         std::cerr << argv[0] << " attaches to a shared memory area containing an ARGB image." << std::endl;
-        std::cerr << "Usage:   " << argv[0] << " --cid=<OD4 session> --name=<name of shared memory area> --width=<width> --height=<height> [--verbose]" << std::endl;
-        std::cerr << "Example: " << argv[0] << " --cid=253 --name=img --width=640 --height=480 --verbose" << std::endl;
+        std::cerr << "Usage:   " << argv[0] << " --cid=<OD4 session> --name=<name> --width=<width> --height=<height> [--output=<csv_file>] [--verbose]" << std::endl;
         return 1;
     }
     
-    // Extract the values from the command line parameters
     const std::string name = commandlineArguments["name"];
     const uint32_t width = static_cast<uint32_t>(std::stoi(commandlineArguments["width"]));
     const uint32_t height = static_cast<uint32_t>(std::stoi(commandlineArguments["height"]));
     const uint16_t cid = static_cast<uint16_t>(std::stoi(commandlineArguments["cid"]));
     const bool verbose = commandlineArguments.count("verbose") != 0;
+    const std::string outputFile = commandlineArguments.count("output") ? commandlineArguments["output"] : "";
    
-   // initalize the system 
-   MainSystem system(name, cid, outputFile);
+    MainSystem system(name, cid, outputFile);
     
     if (!system.initialize()) {
         std::cerr << argv[0] << ": Shared memory not valid" << std::endl;
