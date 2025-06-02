@@ -100,6 +100,7 @@ performance_current:
   stage: performance_current
   script:
     - docker build -t my-opencv-example:${CI_COMMIT_SHA} -f src/Dockerfile src/.
+    - docker build https://github.com/chalmers-revere/opendlv-video-h264-decoder.git#v0.0.5 -f Dockerfile -t h264decoder:v0.0.5
     - mkdir -p ${RESULTS_DIR}
     - |
       for recording in ${RECORDINGS_DIR}/*.rec; do
@@ -108,11 +109,10 @@ performance_current:
           echo "Processing $basename with current commit..."
           
           # Start h264decoder in background
-          docker run --rm -d \
-            --name=h264decoder_${basename}_current \
+          docker run --rm -ti \
             --net=host --ipc=host \
             -v /tmp:/tmp \
-            chrberger/h264decoder-amd64:v0.0.5 \
+            h264decoder:v0.0.5 \
             --cid=253 --name=img &
           
           # Wait for decoder to initialize
@@ -172,6 +172,7 @@ performance_previous:
     - git stash || true
     - git checkout ${PREVIOUS_COMMIT}
     - docker build -t my-opencv-example:${PREVIOUS_COMMIT} -f src/Dockerfile src/.
+    - docker build https://github.com/chalmers-revere/opendlv-video-h264-decoder.git#v0.0.5 -f Dockerfile -t h264decoder:v0.0.5
     
     # Switch back to current commit for recordings
     - git checkout ${CI_COMMIT_SHA}
@@ -184,11 +185,10 @@ performance_previous:
           echo "Processing $basename with previous commit..."
           
           # Start h264decoder in background
-          docker run --rm -d \
-            --name=h264decoder_${basename}_previous \
+          docker run --rm -ti \
             --net=host --ipc=host \
             -v /tmp:/tmp \
-            chrberger/h264decoder-amd64:v0.0.5 \
+            h264decoder:v0.0.5 \
             --cid=253 --name=img &
           
           # Wait for decoder to initialize
