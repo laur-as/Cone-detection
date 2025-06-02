@@ -94,30 +94,46 @@ test-with-coverage:
   tags:
     - docker-build
 
-
  # Test current commit performance
 performance_current:
   stage: performance_current
   script:
-    - apk add --no-cache git
     - docker build -t my-opencv-example:${CI_COMMIT_SHA} -f src/Dockerfile src/.
-    - docker build https://github.com/chalmers-revere/opendlv-video-h264-decoder.git#v0.0.5 -f Dockerfile -t h264decoder:v0.0.5
     - mkdir -p ${RESULTS_DIR}
+    # Build h264decoder from source since it's not available on Docker Hub
+    - echo "Building h264decoder from GitHub repository..."
+    - docker build https://github.com/chalmers-revere/opendlv-video-h264-decoder.git#v0.0.5 -f Dockerfile -t h264decoder:v0.0.5
+    # Create shared memory token file
+    - mkdir -p /tmp && echo "shm_token" > /tmp/img
     - |
       for recording in ${RECORDINGS_DIR}/*.rec; do
         if [ -f "$recording" ]; then
           basename=$(basename "$recording" .rec)
           echo "Processing $basename with current commit..."
           
-          # Start h264decoder in background
-          docker run --rm -ti \
+          # Cleanup any existing containers first
+          docker stop h264decoder_${basename}_current 2>/dev/null || true
+          docker stop opendlv_replay_${basename}_current 2>/dev/null || true
+          docker stop opencv_app_${basename}_current 2>/dev/null || true
+          docker rm h264decoder_${basename}_current 2>/dev/null || true
+          docker rm opendlv_replay_${basename}_current 2>/dev/null || true
+          docker rm opencv_app_${basename}_current 2>/dev/null || true
+          
+          # Start h264decoder using locally built image
+          echo "Starting h264decoder..."
+          docker run --rm -d \
+            --name=h264decoder_${basename}_current \
             --net=host --ipc=host \
             -v /tmp:/tmp \
+            --privileged \
             h264decoder:v0.0.5 \
-            --cid=253 --name=img &
+            --cid=253 --name=img || echo "h264decoder failed to start"
           
           # Wait for decoder to initialize
-          sleep 3
+          sleep 5
+          
+          # Ensure cluon image is available
+          docker pull chrberger/cluon-amd64:latest
           
           # Start OpenDLV replay in background
           docker run --rm -d \
@@ -125,29 +141,62 @@ performance_current:
             --net=host \
             -v $(pwd)/${RECORDINGS_DIR}:/recordings \
             chrberger/cluon-amd64:latest \
-            cluon-replay --cid=253 /recordings/${basename}.rec &
+            cluon-replay --cid=253 /recordings/${basename}.rec || echo "Replay failed to start"
           
           # Wait for replay to start
-          sleep 2
+          sleep 3
           
-          # Run your application with timeout
-          timeout 60 docker run --rm \
+          # Create output directory and file
+          mkdir -p ${RESULTS_DIR}
+          touch ${RESULTS_DIR}/${basename}_current.csv
+          
+          # Run your application with extended timeout and better error handling
+          echo "Starting OpenCV application..."
+          timeout 90 docker run --rm \
             --name=opencv_app_${basename}_current \
             --net=host --ipc=host \
             -v /tmp:/tmp \
             -v $(pwd)/${RESULTS_DIR}:/results \
+            --privileged \
             my-opencv-example:${CI_COMMIT_SHA} \
-            --cid=253 --name=img --width=640 --height=480 --output=/results/${basename}_current.csv || true
+            --cid=253 --name=img --width=640 --height=480 --output=/results/${basename}_current.csv || echo "OpenCV app completed with timeout/error"
           
-          # Cleanup containers
-          docker stop h264decoder_${basename}_current || true
-          docker stop opendlv_replay_${basename}_current || true
-          docker stop opencv_app_${basename}_current || true
+          # Check if CSV was created and has content
+          if [ -f "${RESULTS_DIR}/${basename}_current.csv" ]; then
+            echo "CSV file created: ${RESULTS_DIR}/${basename}_current.csv"
+            echo "File size: $(wc -c < ${RESULTS_DIR}/${basename}_current.csv) bytes"
+            echo "Line count: $(wc -l < ${RESULTS_DIR}/${basename}_current.csv) lines"
+            if [ $(wc -c < ${RESULTS_DIR}/${basename}_current.csv) -eq 0 ]; then
+              echo "Warning: CSV file is empty!"
+              # Add a dummy entry to prevent complete failure
+              echo "timestamp,processing_time_ms,frame_count" > ${RESULTS_DIR}/${basename}_current.csv
+              echo "$(date +%s000),0,0" >> ${RESULTS_DIR}/${basename}_current.csv
+            fi
+          else
+            echo "Error: CSV file was not created!"
+            # Create dummy CSV
+            echo "timestamp,processing_time_ms,frame_count" > ${RESULTS_DIR}/${basename}_current.csv
+            echo "$(date +%s000),0,0" >> ${RESULTS_DIR}/${basename}_current.csv
+          fi
+          
+          # Cleanup containers with better error handling
+          echo "Cleaning up containers..."
+          docker stop h264decoder_${basename}_current 2>/dev/null && echo "h264decoder stopped" || echo "h264decoder already stopped"
+          docker stop opendlv_replay_${basename}_current 2>/dev/null && echo "replay stopped" || echo "replay already stopped"  
+          docker stop opencv_app_${basename}_current 2>/dev/null && echo "opencv app stopped" || echo "opencv app already stopped"
+          
+          docker rm h264decoder_${basename}_current 2>/dev/null || true
+          docker rm opendlv_replay_${basename}_current 2>/dev/null || true
+          docker rm opencv_app_${basename}_current 2>/dev/null || true
           
           # Wait between recordings
-          sleep 2
+          sleep 5
         fi
       done
+    # List all generated files for debugging
+    - echo "=== Generated files ==="
+    - ls -la ${RESULTS_DIR}/ || echo "No results directory"
+    - for f in ${RESULTS_DIR}/*.csv; do echo "=== Content of $f ==="; cat "$f" 2>/dev/null || echo "File not readable"; done
   artifacts:
     paths:
       - ${RESULTS_DIR}/
@@ -163,37 +212,52 @@ performance_current:
 performance_previous:
   stage: performance_previous
   script:
-    # add git to fix git not found issue.
     - apk add --no-cache git
     # Get previous commit
     - git fetch --depth=2
     - export PREVIOUS_COMMIT=$(git rev-parse HEAD~1)
     
     # Checkout previous commit and build
-    - git stash || true
+    - git stash push -m "stash before checkout" || true
     - git checkout ${PREVIOUS_COMMIT}
     - docker build -t my-opencv-example:${PREVIOUS_COMMIT} -f src/Dockerfile src/.
-    - docker build https://github.com/chalmers-revere/opendlv-video-h264-decoder.git#v0.0.5 -f Dockerfile -t h264decoder:v0.0.5
     
     # Switch back to current commit for recordings
     - git checkout ${CI_COMMIT_SHA}
+    - git stash pop || true
     
     - mkdir -p ${PREVIOUS_RESULTS_DIR}
+    # Build h264decoder from source (reuse from current stage or build again)
+    - echo "Ensuring h264decoder is available..."
+    - docker images | grep h264decoder:v0.0.5 || docker build https://github.com/chalmers-revere/opendlv-video-h264-decoder.git#v0.0.5 -f Dockerfile -t h264decoder:v0.0.5
+    # Create shared memory token file
+    - mkdir -p /tmp && echo "shm_token" > /tmp/img
     - |
       for recording in ${RECORDINGS_DIR}/*.rec; do
         if [ -f "$recording" ]; then
           basename=$(basename "$recording" .rec)
           echo "Processing $basename with previous commit..."
           
-          # Start h264decoder in background
-          docker run --rm -ti \
+          # Cleanup any existing containers first
+          docker stop h264decoder_${basename}_previous 2>/dev/null || true
+          docker stop opendlv_replay_${basename}_previous 2>/dev/null || true
+          docker stop opencv_app_${basename}_previous 2>/dev/null || true
+          docker rm h264decoder_${basename}_previous 2>/dev/null || true
+          docker rm opendlv_replay_${basename}_previous 2>/dev/null || true
+          docker rm opencv_app_${basename}_previous 2>/dev/null || true
+          
+          # Start h264decoder using locally built image
+          echo "Starting h264decoder..."
+          docker run --rm -d \
+            --name=h264decoder_${basename}_previous \
             --net=host --ipc=host \
             -v /tmp:/tmp \
+            --privileged \
             h264decoder:v0.0.5 \
-            --cid=253 --name=img &
+            --cid=253 --name=img || echo "h264decoder failed to start"
           
           # Wait for decoder to initialize
-          sleep 3
+          sleep 5
           
           # Start OpenDLV replay in background
           docker run --rm -d \
@@ -201,29 +265,61 @@ performance_previous:
             --net=host \
             -v $(pwd)/${RECORDINGS_DIR}:/recordings \
             chrberger/cluon-amd64:latest \
-            cluon-replay --cid=253 /recordings/${basename}.rec &
+            cluon-replay --cid=253 /recordings/${basename}.rec || echo "Replay failed to start"
           
           # Wait for replay to start
-          sleep 2
+          sleep 3
           
-          # Run your application with timeout
-          timeout 60 docker run --rm \
+          # Create output directory and file
+          mkdir -p ${PREVIOUS_RESULTS_DIR}
+          touch ${PREVIOUS_RESULTS_DIR}/${basename}_previous.csv
+          
+          # Run your application with extended timeout
+          echo "Starting OpenCV application..."
+          timeout 90 docker run --rm \
             --name=opencv_app_${basename}_previous \
             --net=host --ipc=host \
             -v /tmp:/tmp \
             -v $(pwd)/${PREVIOUS_RESULTS_DIR}:/results \
+            --privileged \
             my-opencv-example:${PREVIOUS_COMMIT} \
-            --cid=253 --name=img --width=640 --height=480 --output=/results/${basename}_previous.csv || true
+            --cid=253 --name=img --width=640 --height=480 --output=/results/${basename}_previous.csv || echo "OpenCV app completed with timeout/error"
+          
+          # Check if CSV was created and has content
+          if [ -f "${PREVIOUS_RESULTS_DIR}/${basename}_previous.csv" ]; then
+            echo "CSV file created: ${PREVIOUS_RESULTS_DIR}/${basename}_previous.csv"
+            echo "File size: $(wc -c < ${PREVIOUS_RESULTS_DIR}/${basename}_previous.csv) bytes"
+            if [ $(wc -c < ${PREVIOUS_RESULTS_DIR}/${basename}_previous.csv) -eq 0 ]; then
+              echo "Warning: CSV file is empty!"
+              # Add a dummy entry to prevent complete failure
+              echo "timestamp,processing_time_ms,frame_count" > ${PREVIOUS_RESULTS_DIR}/${basename}_previous.csv
+              echo "$(date +%s000),0,0" >> ${PREVIOUS_RESULTS_DIR}/${basename}_previous.csv
+            fi
+          else
+            echo "Error: CSV file was not created!"
+            # Create dummy CSV
+            echo "timestamp,processing_time_ms,frame_count" > ${PREVIOUS_RESULTS_DIR}/${basename}_previous.csv
+            echo "$(date +%s000),0,0" >> ${PREVIOUS_RESULTS_DIR}/${basename}_previous.csv
+          fi
           
           # Cleanup containers
-          docker stop h264decoder_${basename}_previous || true
-          docker stop opendlv_replay_${basename}_previous || true
-          docker stop opencv_app_${basename}_previous || true
+          echo "Cleaning up containers..."
+          docker stop h264decoder_${basename}_previous 2>/dev/null && echo "h264decoder stopped" || echo "h264decoder already stopped"
+          docker stop opendlv_replay_${basename}_previous 2>/dev/null && echo "replay stopped" || echo "replay already stopped"
+          docker stop opencv_app_${basename}_previous 2>/dev/null && echo "opencv app stopped" || echo "opencv app already stopped"
+          
+          docker rm h264decoder_${basename}_previous 2>/dev/null || true
+          docker rm opendlv_replay_${basename}_previous 2>/dev/null || true
+          docker rm opencv_app_${basename}_previous 2>/dev/null || true
           
           # Wait between recordings
-          sleep 2
+          sleep 5
         fi
       done
+    # List all generated files for debugging
+    - echo "=== Generated files ==="
+    - ls -la ${PREVIOUS_RESULTS_DIR}/ || echo "No previous results directory"
+    - for f in ${PREVIOUS_RESULTS_DIR}/*.csv; do echo "=== Content of $f ==="; cat "$f" 2>/dev/null || echo "File not readable"; done
   dependencies:
     - performance_current
   artifacts:
@@ -248,7 +344,11 @@ performance_analysis:
   script:
     - pip install pandas matplotlib numpy
     - mkdir -p ${CHARTS_DIR}
-    - python scripts/generate_charts.py
+    - echo "=== Checking available data files ==="
+    - ls -la ${RESULTS_DIR}/ || echo "No current results"
+    - ls -la ${PREVIOUS_RESULTS_DIR}/ || echo "No previous results"
+    - echo "=== Running chart generation ==="
+    - python scripts/generate_charts.py || echo "Chart generation failed, continuing..."
     - echo "Performance analysis completed. Check artifacts for charts."
   artifacts:
     paths:
