@@ -99,7 +99,7 @@ test-with-coverage:
 performance_current:
   stage: performance_current
   script:
-    - docker build -t steering-algorithm:${CI_COMMIT_SHA} -f src/Dockerfile src/.
+    - docker build -t my-opencv-example:${CI_COMMIT_SHA} -f src/Dockerfile src/.
     - mkdir -p ${RESULTS_DIR}
     - |
       for recording in ${RECORDINGS_DIR}/*.rec; do
@@ -107,12 +107,44 @@ performance_current:
           basename=$(basename "$recording" .rec)
           echo "Processing $basename with current commit..."
           
-          # Run the algorithm container with the recording
-          docker run --rm \
+          # Start h264decoder in background
+          docker run --rm -d \
+            --name=h264decoder_${basename}_current \
+            --net=host --ipc=host \
+            -v /tmp:/tmp \
+            chrberger/h264decoder-amd64:v0.0.5 \
+            --cid=253 --name=img &
+          
+          # Wait for decoder to initialize
+          sleep 3
+          
+          # Start OpenDLV replay in background
+          docker run --rm -d \
+            --name=opendlv_replay_${basename}_current \
+            --net=host \
             -v $(pwd)/${RECORDINGS_DIR}:/recordings \
+            chrberger/cluon-amd64:latest \
+            cluon-replay --cid=253 /recordings/${basename}.rec &
+          
+          # Wait for replay to start
+          sleep 2
+          
+          # Run your application with timeout
+          timeout 60 docker run --rm \
+            --name=opencv_app_${basename}_current \
+            --net=host --ipc=host \
+            -v /tmp:/tmp \
             -v $(pwd)/${RESULTS_DIR}:/results \
-            steering-algorithm:${CI_COMMIT_SHA} \
-            sh -c "cd /src && ./template-opencv --cid=253 --name=img --width=640 --height=480 --recording=recordings/${basename}.rec --output=results/${basename}_current.csv"
+            my-opencv-example:${CI_COMMIT_SHA} \
+            --cid=253 --name=img --width=640 --height=480 --output=/results/${basename}_current.csv || true
+          
+          # Cleanup containers
+          docker stop h264decoder_${basename}_current || true
+          docker stop opendlv_replay_${basename}_current || true
+          docker stop opencv_app_${basename}_current || true
+          
+          # Wait between recordings
+          sleep 2
         fi
       done
   artifacts:
@@ -126,7 +158,7 @@ performance_current:
   tags:
     - docker-build
 
-# Get previous commit and test its performance
+# Get previous commit and test its performance  
 performance_previous:
   stage: performance_previous
   script:
@@ -134,14 +166,12 @@ performance_previous:
     - git fetch --depth=2
     - export PREVIOUS_COMMIT=$(git rev-parse HEAD~1)
     
-    # Checkout previous commit
+    # Checkout previous commit and build
     - git stash || true
     - git checkout ${PREVIOUS_COMMIT}
+    - docker build -t my-opencv-example:${PREVIOUS_COMMIT} -f src/Dockerfile src/.
     
-    # Build previous version
-    - docker build -t steering-algorithm:${PREVIOUS_COMMIT} -f src/Dockerfile src/.
-    
-    # Switch back to current commit to access recordings
+    # Switch back to current commit for recordings
     - git checkout ${CI_COMMIT_SHA}
     
     - mkdir -p ${PREVIOUS_RESULTS_DIR}
@@ -151,11 +181,44 @@ performance_previous:
           basename=$(basename "$recording" .rec)
           echo "Processing $basename with previous commit..."
           
-          docker run --rm \
-            -v $(pwd)/${RECORDINGS_DIR}:/app/recordings \
-            -v $(pwd)/${PREVIOUS_RESULTS_DIR}:/app/results \
-            steering-algorithm:${PREVIOUS_COMMIT} \
-            sh -c "cd /app && ./template-opencv --cid=253 --name=img --width=640 --height=480 --recording=recordings/${basename}.rec --output=results/${basename}_previous.csv"
+          # Start h264decoder in background
+          docker run --rm -d \
+            --name=h264decoder_${basename}_previous \
+            --net=host --ipc=host \
+            -v /tmp:/tmp \
+            chrberger/h264decoder-amd64:v0.0.5 \
+            --cid=253 --name=img &
+          
+          # Wait for decoder to initialize
+          sleep 3
+          
+          # Start OpenDLV replay in background
+          docker run --rm -d \
+            --name=opendlv_replay_${basename}_previous \
+            --net=host \
+            -v $(pwd)/${RECORDINGS_DIR}:/recordings \
+            chrberger/cluon-amd64:latest \
+            cluon-replay --cid=253 /recordings/${basename}.rec &
+          
+          # Wait for replay to start
+          sleep 2
+          
+          # Run your application with timeout
+          timeout 60 docker run --rm \
+            --name=opencv_app_${basename}_previous \
+            --net=host --ipc=host \
+            -v /tmp:/tmp \
+            -v $(pwd)/${PREVIOUS_RESULTS_DIR}:/results \
+            my-opencv-example:${PREVIOUS_COMMIT} \
+            --cid=253 --name=img --width=640 --height=480 --output=/results/${basename}_previous.csv || true
+          
+          # Cleanup containers
+          docker stop h264decoder_${basename}_previous || true
+          docker stop opendlv_replay_${basename}_previous || true
+          docker stop opencv_app_${basename}_previous || true
+          
+          # Wait between recordings
+          sleep 2
         fi
       done
   dependencies:

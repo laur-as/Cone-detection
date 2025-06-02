@@ -522,6 +522,9 @@ public:
 };
 
 
+
+// In your main function, make sure the output file parameter is properly handled:
+
 int32_t main(int32_t argc, char **argv) {
     auto commandlineArguments = cluon::getCommandlineArguments(argc, argv);
     if (commandlineArguments.count("cid") == 0 ||
@@ -543,7 +546,14 @@ int32_t main(int32_t argc, char **argv) {
     const uint16_t cid = static_cast<uint16_t>(std::stoi(commandlineArguments["cid"]));
     const bool verbose = commandlineArguments.count("verbose") != 0;
    
-    MainSystem system(name, cid, outputFile);
+    // Make sure output file path is absolute or accessible from container
+    std::string finalOutputFile = outputFile;
+    if (!outputFile.empty() && outputFile[0] != '/') {
+        // If relative path, make it absolute
+        finalOutputFile = "/results/" + outputFile;
+    }
+    
+    MainSystem system(name, cid, finalOutputFile);
     
     if (!system.initialize()) {
         std::cerr << argv[0] << ": Shared memory not valid" << std::endl;
@@ -551,6 +561,10 @@ int32_t main(int32_t argc, char **argv) {
     }
     
     std::clog << argv[0] << ": Successfully initialized system" << std::endl;
+    if (!outputFile.empty()) {
+        std::clog << argv[0] << ": Output will be written to: " << finalOutputFile << std::endl;
+    }
+    
     system.run(width, height, verbose);
 
     return 0;
