@@ -291,7 +291,7 @@ public:
 // intoduce a class for basic utility printing of our info and our success percentage to the console
 class OutputManager {
 private:
-std::ofstream csvFile;
+    std::ofstream csvFile;
 
 public:
     void initializeCSV(const std::string& filename) {
@@ -299,18 +299,21 @@ public:
         csvFile << "timestamp,groundSteering,predictedSteering\n";
     }
     
+    void writeOutput(std::time_t timestamp, double groundSteering, double predictedSteering) {
+        std::cout << "group_01;" << timestamp << ";" << predictedSteering << std::endl;
+    }
+    
     void writeCSVOutput(std::time_t timestamp, double groundSteering, double predictedSteering) {
         if (csvFile.is_open()) {
             csvFile << timestamp << "," << groundSteering << "," << predictedSteering << "\n";
         }
-        // Keep the existing console output for debugging
-        std::cout << "group_01;" << timestamp << ";" << predictedSteering << std::endl;
     }
     
     void closeCSV() {
         if (csvFile.is_open()) {
             csvFile.close();
         }
+    }
     
     void printAccuracyMetrics(const AccuracyMetrics& metrics) {
         std::cout << metrics.correctFrames << "::" << metrics.totalFrames << std::endl;
@@ -450,18 +453,20 @@ private:
         }
     }
 
-     void handleOutput(const FrameData& frameData, const ImageProcessor::ProcessingResult& result, double groundSteering) {
+    void handleOutput(const FrameData& frameData, const ImageProcessor::ProcessingResult& result, double groundSteering) {
         accuracyMetrics.update(result.predictedSteering, groundSteering);
         
         if (delayManager.shouldDelay(isForward, frameCounter)) {
             delayManager.addFrame(groundSteering, frameData.timestamp);
             
             if (delayManager.hasDelayedFrame()) {
-                std::pair<double, std::time_t> delayedData = delayManager.getDelayedFrame();
+                auto delayedData = delayManager.getDelayedFrame();
                 outputManager.writeOutput(delayedData.second, delayedData.first, result.predictedSteering);
+                outputManager.writeCSVOutput(delayedData.second, delayedData.first, result.predictedSteering);
             }
         } else {
             outputManager.writeOutput(frameData.timestamp, groundSteering, result.predictedSteering);
+            outputManager.writeCSVOutput(frameData.timestamp, groundSteering, result.predictedSteering);
         }
     }
     
@@ -476,33 +481,14 @@ private:
         cv::waitKey(1);
     }
 
-
 public:
-    MainSystem(const std::string& sharedMemoryName, uint16_t cid)
+    MainSystem(const std::string& sharedMemoryName, uint16_t cid, const std::string& outputFile = "")
         : sharedMemory(std::make_unique<cluon::SharedMemory>(sharedMemoryName)),
           od4Session(cid) {
         setupMessageHandlers();
-         if (!outputFile.empty()) {
-        outputManager.initializeCSV(outputFile);
-    }
-}
-
-// Update handleOutput method
-void handleOutput(const FrameData& frameData, const ImageProcessor::ProcessingResult& result, double groundSteering) {
-    accuracyMetrics.update(result.predictedSteering, groundSteering);
-    
-    if (delayManager.shouldDelay(isForward, frameCounter)) {
-        delayManager.addFrame(groundSteering, frameData.timestamp);
-        
-        if (delayManager.hasDelayedFrame()) {
-            auto delayedData = delayManager.getDelayedFrame();
-            outputManager.writeOutput(delayedData.second, delayedData.first, result.predictedSteering);
-            outputManager.writeCSVOutput(delayedData.second, delayedData.first, result.predictedSteering);
+        if (!outputFile.empty()) {
+            outputManager.initializeCSV(outputFile);
         }
-    } else {
-        outputManager.writeOutput(frameData.timestamp, groundSteering, result.predictedSteering);
-        outputManager.writeCSVOutput(frameData.timestamp, groundSteering, result.predictedSteering);
-    }
     }
     
     bool initialize() {
@@ -531,23 +517,23 @@ void handleOutput(const FrameData& frameData, const ImageProcessor::ProcessingRe
         }
         
         outputManager.printAccuracyMetrics(accuracyMetrics);
+        outputManager.closeCSV();
     }
-    
 };
 
 
 int32_t main(int32_t argc, char **argv) {
     auto commandlineArguments = cluon::getCommandlineArguments(argc, argv);
     if (commandlineArguments.count("cid") == 0 ||
-    commandlineArguments.count("name") == 0 ||
-    commandlineArguments.count("width") == 0 ||
-    commandlineArguments.count("height") == 0) {
-    
-    std::cerr << "Usage: " << argv[0] 
-              << " --cid=<OD4 session> --name=<name> --width=<width> --height=<height>"
-              << " [--recording=<rec_file>] [--output=<csv_file>] [--verbose]" << std::endl;
-    return 1;
-}
+        commandlineArguments.count("name") == 0 ||
+        commandlineArguments.count("width") == 0 ||
+        commandlineArguments.count("height") == 0) {
+        
+        std::cerr << "Usage: " << argv[0] 
+                  << " --cid=<OD4 session> --name=<name> --width=<width> --height=<height>"
+                  << " [--recording=<rec_file>] [--output=<csv_file>] [--verbose]" << std::endl;
+        return 1;
+    }
 
     const std::string recording = commandlineArguments.count("recording") ? commandlineArguments["recording"] : "";
     const std::string outputFile = commandlineArguments.count("output") ? commandlineArguments["output"] : "";
@@ -556,7 +542,6 @@ int32_t main(int32_t argc, char **argv) {
     const uint32_t height = static_cast<uint32_t>(std::stoi(commandlineArguments["height"]));
     const uint16_t cid = static_cast<uint16_t>(std::stoi(commandlineArguments["cid"]));
     const bool verbose = commandlineArguments.count("verbose") != 0;
-    const std::string outputFile = commandlineArguments.count("output") ? commandlineArguments["output"] : "";
    
     MainSystem system(name, cid, outputFile);
     
