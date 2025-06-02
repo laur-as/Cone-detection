@@ -162,6 +162,8 @@ performance_current:
 performance_previous:
   stage: performance_previous
   script:
+    # add git to fix git not found issue.
+    - apk add --no-cache git
     # Get previous commit
     - git fetch --depth=2
     - export PREVIOUS_COMMIT=$(git rev-parse HEAD~1)
