@@ -109,10 +109,10 @@ performance_current:
           
           # Run the algorithm container with the recording
           docker run --rm \
-            -v $(pwd)/${RECORDINGS_DIR}:/app/recordings \
-            -v $(pwd)/${RESULTS_DIR}:/app/results \
+            -v $(pwd)/${RECORDINGS_DIR}:/recordings \
+            -v $(pwd)/${RESULTS_DIR}:/results \
             steering-algorithm:${CI_COMMIT_SHA} \
-            sh -c "cd /app && ./template-opencv --cid=253 --name=img --width=640 --height=480 --recording=recordings/${basename}.rec --output=results/${basename}_current.csv"
+            sh -c "cd /src && ./template-opencv --cid=253 --name=img --width=640 --height=480 --recording=recordings/${basename}.rec --output=results/${basename}_current.csv"
         fi
       done
   artifacts:
