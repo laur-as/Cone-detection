@@ -290,11 +290,27 @@ public:
 
 // intoduce a class for basic utility printing of our info and our success percentage to the console
 class OutputManager {
-public:
+private:
+std::ofstream csvFile;
 
-    void writeOutput(std::time_t timestamp, double groundSteering, double predictedSteering) {
+public:
+    void initializeCSV(const std::string& filename) {
+        csvFile.open(filename);
+        csvFile << "timestamp,groundSteering,predictedSteering\n";
+    }
+    
+    void writeCSVOutput(std::time_t timestamp, double groundSteering, double predictedSteering) {
+        if (csvFile.is_open()) {
+            csvFile << timestamp << "," << groundSteering << "," << predictedSteering << "\n";
+        }
+        // Keep the existing console output for debugging
         std::cout << "group_01;" << timestamp << ";" << predictedSteering << std::endl;
     }
+    
+    void closeCSV() {
+        if (csvFile.is_open()) {
+            csvFile.close();
+        }
     
     void printAccuracyMetrics(const AccuracyMetrics& metrics) {
         std::cout << metrics.correctFrames << "::" << metrics.totalFrames << std::endl;
@@ -466,6 +482,27 @@ public:
         : sharedMemory(std::make_unique<cluon::SharedMemory>(sharedMemoryName)),
           od4Session(cid) {
         setupMessageHandlers();
+         if (!outputFile.empty()) {
+        outputManager.initializeCSV(outputFile);
+    }
+}
+
+// Update handleOutput method
+void handleOutput(const FrameData& frameData, const ImageProcessor::ProcessingResult& result, double groundSteering) {
+    accuracyMetrics.update(result.predictedSteering, groundSteering);
+    
+    if (delayManager.shouldDelay(isForward, frameCounter)) {
+        delayManager.addFrame(groundSteering, frameData.timestamp);
+        
+        if (delayManager.hasDelayedFrame()) {
+            auto delayedData = delayManager.getDelayedFrame();
+            outputManager.writeOutput(delayedData.second, delayedData.first, result.predictedSteering);
+            outputManager.writeCSVOutput(delayedData.second, delayedData.first, result.predictedSteering);
+        }
+    } else {
+        outputManager.writeOutput(frameData.timestamp, groundSteering, result.predictedSteering);
+        outputManager.writeCSVOutput(frameData.timestamp, groundSteering, result.predictedSteering);
+    }
     }
     
     bool initialize() {
@@ -522,7 +559,7 @@ int32_t main(int32_t argc, char **argv) {
     const bool verbose = commandlineArguments.count("verbose") != 0;
    
    // initalize the system 
-   MainSystem system(name, cid);
+   MainSystem system(name, cid, outputFile);
     
     if (!system.initialize()) {
         std::cerr << argv[0] << ": Shared memory not valid" << std::endl;
