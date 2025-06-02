@@ -99,6 +99,7 @@ test-with-coverage:
 performance_current:
   stage: performance_current
   script:
+    - apk add --no-cache git
     - docker build -t my-opencv-example:${CI_COMMIT_SHA} -f src/Dockerfile src/.
     - docker build https://github.com/chalmers-revere/opendlv-video-h264-decoder.git#v0.0.5 -f Dockerfile -t h264decoder:v0.0.5
     - mkdir -p ${RESULTS_DIR}
