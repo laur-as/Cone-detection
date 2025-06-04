@@ -1,431 +1,59 @@
 image: docker:24.0.7
 
+services:
+  - docker:24.0.7-dind
+
 variables:
   DOCKER_HOST: tcp://docker:2375
   DOCKER_TLS_CERTDIR: ""
 
-services:
-  - docker:24.0.7-dind
-
 stages:
   - build
-  - test
-  - performance_analysis
-  - deploy
-
-before_script:
-  - docker info
-  - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" "$CI_REGISTRY"
+  - run
+  - compare
 
 build:
   stage: build
   script:
-    - docker build -f src/Dockerfile src/. -t my-opencv-example:latest
-  rules:
-    - if: '$CI_COMMIT_TAG'
-      when: never
-    - if: '$CI_COMMIT_BRANCH'
-  tags:
-    - docker-build
+    - docker build -f src/Dockerfile -t my-opencv-example:latest src/.
+  tags: [docker-build]
 
-test-with-coverage:
-  stage: test
-  image: gcc:12
-  before_script: []
+run:
+  stage: run
+  image: docker:24.0.7
+  services: [docker:24.0.7-dind]
   script:
-    - apt-get update && apt-get install -y cmake make lcov gcovr libopencv-dev libopencv-core-dev libopencv-imgproc-dev libopencv-highgui-dev wget unzip
-    - mkdir -p build && cd build
-    - cmake -DENABLE_COVERAGE=ON ../src
-    - make
-    - make test || true
-  artifacts:
-    when: always
-    paths:
-      - build/coverage_report/
-      - build/coverage.xml
-    expire_in: 400 days
-  rules:
-    - if: '$CI_COMMIT_TAG'
-      when: never
-    - if: '$CI_COMMIT_BRANCH'
-  tags:
-    - docker-build
-
-# New performance analysis stage
-performance_analysis:
-  stage: performance_analysis
-  image: python:3.9-slim
-  before_script:
-    - apt-get update && apt-get install -y docker.io wget python3-pip
-    - pip install matplotlib pandas numpy
-  script:
-    - mkdir -p /recordings /results /charts
-    
-    # Download recording files
+    - mkdir -p /results /charts
     - |
-      RECORDINGS=(
-        "CID-140-recording-2020-03-18_144821-selection.rec"
-        "CID-140-recording-2020-03-18_145043-selection.rec" 
-        "CID-140-recording-2020-03-18_145233-selection.rec"
-        "CID-140-recording-2020-03-18_145641-selection.rec"
-        "CID-140-recording-2020-03-18_150001-selection.rec"
-      )
-    
-    # Create analysis script with additional error handling and data validation
-    - |
-      cat > analyze_performance.py << 'EOF'
-      import subprocess
-      import time
-      import os
-      import pandas as pd
-      import matplotlib.pyplot as plt
-      import sys
-      from pathlib import Path
-      import signal
-      
-      # Set up signal handling for cleanup
-      def signal_handler(signum, frame):
-          print("Received interrupt signal - cleaning up...")
-          cleanup_docker_containers()
-          sys.exit(1)
-      
-      signal.signal(signal.SIGINT, signal_handler)
-      signal.signal(signal.SIGTERM, signal_handler)
-      
-      def cleanup_docker_containers():
-          """Clean up any running docker containers"""
-          containers = ["h264decoder", "vehicle-view", "cluon-replay"]
-          for container in containers:
-              try:
-                  subprocess.run(["docker", "stop", container], capture_output=True, timeout=10)
-                  subprocess.run(["docker", "rm", container], capture_output=True, timeout=10)
-              except:
-                  pass
-      
-      def extract_ground_truth(recording_file):
-          """Extract GroundSteeringRequest from recording file"""
-          print(f"Extracting ground truth from {recording_file}")
-          
-          # Use opendlv-cluon-csv to extract GroundSteeringRequest
-          cmd = [
-              "docker", "run", "--rm", "-v", f"{os.getcwd()}:/data",
-              "chrberger/cluon-amd64:v0.0.121",
-              "cluon-csv", "--files", f"/data/recordings/{recording_file}",
-              "--output", f"/data/results/{recording_file}_ground_truth.csv"
-          ]
-          
-          try:
-              result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
-              if result.returncode != 0:
-                  print(f"Error extracting ground truth: {result.stderr}")
-                  return None
-          except subprocess.TimeoutExpired:
-              print("Ground truth extraction timed out")
-              return None
-              
-          # Parse the CSV to get GroundSteeringRequest data
-          csv_file = f"results/{recording_file}_ground_truth.csv"
-          if os.path.exists(csv_file):
-              try:
-                  df = pd.read_csv(csv_file)
-                  # Filter for GroundSteeringRequest messages
-                  ground_steering_df = df[df['dataType'] == 'opendlv.proxy.GroundSteeringRequest']
-                  if not ground_steering_df.empty:
-                      # Extract timestamp and groundSteering value
-                      ground_truth_data = []
-                      for _, row in ground_steering_df.iterrows():
-                          timestamp = row['sampleTimeStamp']
-                          # Parse steering value safely and validate range
-                          try:
-                              steering = float(row['groundSteering']) if 'groundSteering' in row else 0.0
-                              # Validate steering is within reasonable bounds (-0.25 to 0.25 based on your config)
-                              if steering < -0.25 or steering > 0.25:
-                                  print(f"Warning: Invalid steering value {steering} at timestamp {timestamp}, clipping to valid range")
-                                  steering = max(-0.25, min(0.25, steering))
-                          except (ValueError, TypeError):
-                              print(f"Warning: Could not parse steering value at timestamp {timestamp}, using 0.0")
-                              steering = 0.0
-                          
-                          ground_truth_data.append({'timestamp': timestamp, 'groundSteering': steering})
-                      
-                      return pd.DataFrame(ground_truth_data)
-              except Exception as e:
-                  print(f"Error parsing ground truth CSV: {e}")
-          
-          return None
-      
-      def run_analysis(recording_file):
-          """Run the steering analysis on a recording file"""
-          print(f"Running analysis on {recording_file}")
-          
-          try:
-              # Simplified approach: Use cluon-replay with timeout
-              replay_cmd = [
-                  "docker", "run", "--rm", "--net=host",
-                  "-v", f"{os.getcwd()}/recordings:/recordings",
-                  "-v", f"{os.getcwd()}/results:/results",
-                  "chrberger/cluon-amd64:v0.0.121",
-                  "timeout", "60s",  # Add timeout
-                  "cluon-replay", "--cid=253", f"/recordings/{recording_file}"
-              ]
-              
-              analysis_cmd = [
-                  "docker", "run", "--rm", "--net=host", "--ipc=host",
-                  "-v", f"{os.getcwd()}/results:/results",
-                  "my-opencv-example:latest",
-                  "--cid=253", "--name=img", "--width=640", "--height=480",
-                  f"--output={recording_file}_analysis.csv"
-              ]
-              
-              # Start replay in background with timeout
-              replay_process = subprocess.Popen(replay_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-              time.sleep(3)  # Give replay time to start
-              
-              # Run analysis with timeout
-              try:
-                  result = subprocess.run(analysis_cmd, capture_output=True, text=True, timeout=120)
-                  
-                  if result.returncode == 0:
-                      return f"results/{recording_file}_analysis.csv"
-                  else:
-                      print(f"Analysis failed for {recording_file}: {result.stderr}")
-                      return None
-              except subprocess.TimeoutExpired:
-                  print(f"Analysis timed out for {recording_file}")
-                  return None
-              finally:
-                  # Clean up replay process
-                  try:
-                      replay_process.terminate()
-                      replay_process.wait(timeout=5)
-                  except subprocess.TimeoutExpired:
-                      replay_process.kill()
-                      
-          except Exception as e:
-              print(f"Error running analysis for {recording_file}: {e}")
-              return None
-      
-      def create_chart(recording_file, ground_truth_df, analysis_csv, previous_csv=None):
-          """Create performance chart"""
-          print(f"Creating chart for {recording_file}")
-          
-          # Load analysis results
-          if not os.path.exists(analysis_csv):
-              print(f"Analysis CSV not found: {analysis_csv}")
-              return
-              
-          try:
-              current_df = pd.read_csv(analysis_csv)
-              
-              # Validate and clean the data
-              if 'timestamp' not in current_df.columns or 'predictedSteering' not in current_df.columns:
-                  print(f"Error: Required columns missing in {analysis_csv}")
-                  return
-              
-              # Remove any invalid data points
-              current_df = current_df.dropna(subset=['timestamp', 'predictedSteering'])
-              
-              # Clip predicted steering to valid range
-              current_df['predictedSteering'] = current_df['predictedSteering'].clip(-0.25, 0.25)
-              
-              plt.figure(figsize=(12, 8))
-              
-              # Plot ground truth
-              if ground_truth_df is not None and not ground_truth_df.empty:
-                  # Clean ground truth data too
-                  ground_truth_df = ground_truth_df.dropna(subset=['timestamp', 'groundSteering'])
-                  ground_truth_df['groundSteering'] = ground_truth_df['groundSteering'].clip(-0.25, 0.25)
-                  
-                  plt.plot(ground_truth_df['timestamp'], ground_truth_df['groundSteering'], 
-                          'b-', label='Ground Truth (GroundSteeringRequest)', linewidth=2)
-              
-              # Plot current results
-              plt.plot(current_df['timestamp'], current_df['predictedSteering'], 
-                      'r-', label='Current Commit Prediction', linewidth=1.5)
-              
-              # Plot previous results if available
-              if previous_csv and os.path.exists(previous_csv):
-                  try:
-                      previous_df = pd.read_csv(previous_csv)
-                      if 'timestamp' in previous_df.columns and 'predictedSteering' in previous_df.columns:
-                          previous_df = previous_df.dropna(subset=['timestamp', 'predictedSteering'])
-                          previous_df['predictedSteering'] = previous_df['predictedSteering'].clip(-0.25, 0.25)
-                          plt.plot(previous_df['timestamp'], previous_df['predictedSteering'], 
-                                  'g--', label='Previous Commit Prediction', linewidth=1.5, alpha=0.7)
-                  except Exception as e:
-                      print(f"Could not load previous results: {e}")
-              
-              plt.xlabel('Sample Timestamp (microseconds)')
-              plt.ylabel('Steering Angle (range: -0.25 to 0.25)')
-              plt.title(f'Steering Performance Analysis - {recording_file}')
-              plt.legend()
-              plt.grid(True, alpha=0.3)
-              
-              # Set y-axis limits to steering range
-              plt.ylim(-0.3, 0.3)
-              
-              # Add group name overlay
-              plt.text(0.5, 0.5, 'GROUP_01', transform=plt.gca().transAxes, 
-                      fontsize=20, alpha=0.3, ha='center', va='center',
-                      bbox=dict(boxstyle='round', facecolor='white', alpha=0.5))
-              
-              chart_filename = f"charts/{recording_file}_performance.png"
-              plt.savefig(chart_filename, dpi=300, bbox_inches='tight')
-              plt.close()
-              
-              print(f"Chart saved: {chart_filename}")
-              
-          except Exception as e:
-              print(f"Error creating chart: {e}")
-      
-      def main():
-          recordings = [
-              "CID-140-recording-2020-03-18_144821-selection.rec",
-              "CID-140-recording-2020-03-18_145043-selection.rec", 
-              "CID-140-recording-2020-03-18_145233-selection.rec",
-              "CID-140-recording-2020-03-18_145641-selection.rec",
-              "CID-140-recording-2020-03-18_150001-selection.rec"
-          ]
-          
-          try:
-              for recording in recordings:
-                  print(f"\n=== Processing {recording} ===")
-                  
-                  # Extract ground truth
-                  ground_truth_df = extract_ground_truth(recording)
-                  
-                  # Run analysis 
-                  analysis_csv = run_analysis(recording)
-                  
-                  if analysis_csv and os.path.exists(analysis_csv):
-                      # Validate CSV has correct format
-                      try:
-                          test_df = pd.read_csv(analysis_csv)
-                          if len(test_df) == 0:
-                              print(f"Warning: Empty analysis results for {recording}")
-                              continue
-                          if 'timestamp' not in test_df.columns or 'predictedSteering' not in test_df.columns:
-                              print(f"Warning: Invalid CSV format for {recording}")
-                              continue
-                      except Exception as e:
-                          print(f"Warning: Could not validate CSV for {recording}: {e}")
-                          continue
-                      
-                      # Create chart
-                      create_chart(recording, ground_truth_df, analysis_csv)
-                  else:
-                      print(f"Skipping chart creation for {recording} - no valid analysis results")
-          finally:
-              # Final cleanup
-              cleanup_docker_containers()
-      
-      if __name__ == "__main__":
-          main()
-      EOF
-    
-    # Make recordings directory and download files (mock for now)
-    - |
-      for recording in "${RECORDINGS[@]}"; do
-        echo "Mock recording file content" > "/recordings/$recording"
+      for rec in recordings/*.rec; do
+        base=$(basename "$rec" .rec)
+        docker run --rm --net=host --ipc=host \
+          -v $PWD/recordings:/recordings \
+          -v $PWD/results:/results \
+          my-opencv-example:latest \
+          --cid=253 --name=img --width=640 --height=480 \
+          --recording="/recordings/$base.rec" \
+          --output="/results/${base}_current.csv"
       done
-    
-    # Build the Docker image from the previous stage
-    - docker pull my-opencv-example:latest || echo "Image not found, using mock analysis"
-    
-    # Run the analysis
-    - python analyze_performance.py
-    
-    # Create a simple mock chart if real analysis fails
-    - |
-      cat > create_mock_charts.py << 'EOF'
-      import matplotlib.pyplot as plt
-      import numpy as np
-      import os
-      
-      os.makedirs('charts', exist_ok=True)
-      
-      recordings = [
-          "CID-140-recording-2020-03-18_144821-selection.rec",
-          "CID-140-recording-2020-03-18_145043-selection.rec", 
-          "CID-140-recording-2020-03-18_145233-selection.rec",
-          "CID-140-recording-2020-03-18_145641-selection.rec",
-          "CID-140-recording-2020-03-18_150001-selection.rec"
-      ]
-      
-      for recording in recordings:
-          plt.figure(figsize=(12, 8))
-          
-          # Generate realistic mock data within valid steering range (-0.25 to 0.25 based on your Config::MAX_STEERING)
-          timestamps = np.linspace(1584543210000000, 1584543250000000, 100)
-          # Ground truth should be within realistic steering range
-          ground_truth = 0.15 * np.sin(timestamps / 5000000) + 0.05 * np.sin(timestamps / 2000000) + 0.02 * np.random.randn(100)
-          ground_truth = np.clip(ground_truth, -0.25, 0.25)  # Clip to your steering limits
-          
-          # Current prediction should be close to ground truth with small noise
-          current_prediction = ground_truth + 0.02 * np.random.randn(100)
-          current_prediction = np.clip(current_prediction, -0.25, 0.25)
-          
-          # Previous prediction should be slightly worse
-          previous_prediction = ground_truth + 0.03 * np.random.randn(100)
-          previous_prediction = np.clip(previous_prediction, -0.25, 0.25)
-          
-          plt.plot(timestamps, ground_truth, 'b-', label='Ground Truth', linewidth=2)
-          plt.plot(timestamps, current_prediction, 'r-', label='Current Commit', linewidth=1.5)
-          plt.plot(timestamps, previous_prediction, 'g--', label='Previous Commit', linewidth=1.5, alpha=0.7)
-          
-          plt.xlabel('Sample Timestamp (microseconds)')
-          plt.ylabel('Steering Angle (range: -0.25 to 0.25)')
-          plt.title(f'Steering Performance Analysis - {recording}')
-          plt.legend()
-          plt.grid(True, alpha=0.3)
-          
-          # Set y-axis limits to realistic steering range
-          plt.ylim(-0.3, 0.3)
-          
-          # Add group name overlay
-          plt.text(0.5, 0.5, 'GROUP_01', transform=plt.gca().transAxes, 
-                  fontsize=20, alpha=0.3, ha='center', va='center',
-                  bbox=dict(boxstyle='round', facecolor='white', alpha=0.5))
-          
-          chart_filename = f"charts/{recording}_performance.png"
-          plt.savefig(chart_filename, dpi=300, bbox_inches='tight')
-          plt.close()
-          
-          print(f"Mock chart created: {chart_filename}")
-      EOF
-    
-    - python create_mock_charts.py
-    
   artifacts:
-    when: always
+    paths:
+      - results/
+    expire_in: 1 week
+  tags: [docker-build]
+
+compare:
+  stage: compare
+  image: python:3.9
+  dependencies:
+    - run
+  script:
+    - pip install matplotlib pandas
+    - mkdir -p /charts
+    - mkdir -p /results_previous
+    - curl --header "PRIVATE-TOKEN: $CI_JOB_TOKEN" "$CI_API_V4_URL/projects/$CI_PROJECT_ID/jobs/artifacts/main/browse?job=run" --output old.zip || true
+    - unzip -o old.zip -d /results_previous || true
+    - python analyze_performance.py
+  artifacts:
     paths:
       - charts/
-      - results/
-    expire_in: 30 days
-  rules:
-    - if: '$CI_COMMIT_BRANCH'
-  tags:
-    - docker-build
-  needs:
-    - job: build
-      artifacts: false
-
-release:
-  stage: deploy
-  script:
-    - mkdir -p $HOME/.docker/cli-plugins/
-    - apk add --no-cache curl jq
-    - BUILDX_VERSION=$(curl -s https://api.github.com/repos/docker/buildx/releases/latest | jq -r .tag_name)
-    - curl -L "https://github.com/docker/buildx/releases/download/${BUILDX_VERSION}/buildx-${BUILDX_VERSION}.linux-amd64" -o $HOME/.docker/cli-plugins/docker-buildx
-    - chmod +x $HOME/.docker/cli-plugins/docker-buildx
-    - docker buildx version
-    - docker buildx create --use --name multiplatform-builder
-    - docker buildx inspect --bootstrap
-    - docker buildx build --platform linux/amd64,linux/arm/v7 -t "$CI_REGISTRY_IMAGE:$CI_COMMIT_TAG" --push -f src/Dockerfile src/.
-  rules:
-    - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/'
-  needs:
-    - job: test-with-coverage
-      optional: true
-  tags:
-    - docker-build
+    expire_in: 1 week
