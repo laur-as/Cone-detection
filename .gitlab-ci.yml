@@ -76,8 +76,8 @@ performance_analysis:
     - docker tag $CI_REGISTRY_IMAGE/my-opencv-example:$CI_COMMIT_SHA my-opencv-example:latest
     
     # Pull the h264 decoder from your registry
-    - docker pull registry.git.chalmers.se/courses/dit638/students/2025-group-01/h264decoder:latest
-    - docker tag registry.git.chalmers.se/courses/dit638/students/2025-group-01/h264decoder:latest h264decoder:latest
+    - docker pull registry.git.chalmers.se/courses/dit638/students/2025-group-01/h264decoder:v0.0.5
+    - docker tag registry.git.chalmers.se/courses/dit638/students/2025-group-01/h264decoder:v0.0.5 h264decoder:latest
     
     # Define recordings that should exist in your repo
     - |
