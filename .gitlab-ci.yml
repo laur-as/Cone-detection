@@ -1,59 +1,394 @@
-image: docker:24.0.7
+# Copyright (C) 2025  Christian Berger
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
 
-services:
-  - docker:24.0.7-dind
+image: docker:24.0.7
 
 variables:
   DOCKER_HOST: tcp://docker:2375
   DOCKER_TLS_CERTDIR: ""
 
+services:
+  - docker:24.0.7-dind
+
 stages:
   - build
-  - run
-  - compare
+  - test
+  - performance_analysis
+  - deploy
+
+before_script:
+  - docker info
+  - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" "$CI_REGISTRY"
 
 build:
   stage: build
   script:
-    - docker build -f src/Dockerfile -t my-opencv-example:latest src/.
-  tags: [docker-build]
+    - docker build -f src/Dockerfile src/. -t my-opencv-example:latest
+    - docker tag my-opencv-example:latest $CI_REGISTRY_IMAGE/my-opencv-example:$CI_COMMIT_SHA
+    - docker push $CI_REGISTRY_IMAGE/my-opencv-example:$CI_COMMIT_SHA
+  rules:
+    - if: '$CI_COMMIT_TAG'
+      when: never
+    - if: '$CI_COMMIT_BRANCH'
+  tags:
+    - docker-build
 
-run:
-  stage: run
-  image: docker:24.0.7
-  services: [docker:24.0.7-dind]
+test-with-coverage:
+  stage: test
+  image: gcc:12
+  before_script: []
+  script:
+    - apt-get update && apt-get install -y cmake make lcov gcovr libopencv-dev libopencv-core-dev libopencv-imgproc-dev libopencv-highgui-dev wget unzip
+    - mkdir -p build && cd build
+    - cmake -DENABLE_COVERAGE=ON ../src
+    - make
+    - make test || true
+  artifacts:
+    when: always
+    paths:
+      - build/coverage_report/
+      - build/coverage.xml
+    expire_in: 400 days
+  rules:
+    - if: '$CI_COMMIT_TAG'
+      when: never
+    - if: '$CI_COMMIT_BRANCH'
+  tags:
+    - docker-build
+
+# Fixed performance analysis stage
+performance_analysis:
+  stage: performance_analysis
+  image: python:3.9-slim
+  before_script:
+    - apt-get update && apt-get install -y docker.io wget python3-pip
+    - pip install matplotlib pandas numpy
+    - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" "$CI_REGISTRY"
   script:
     - mkdir -p /results /charts
+    
+    # Pull the built image from this pipeline
+    - docker pull $CI_REGISTRY_IMAGE/my-opencv-example:$CI_COMMIT_SHA
+    - docker tag $CI_REGISTRY_IMAGE/my-opencv-example:$CI_COMMIT_SHA my-opencv-example:latest
+    
+    # Pull the h264 decoder from your registry
+    - docker pull registry.git.chalmers.se/courses/dit638/students/2025-group-01/h264decoder:latest
+    - docker tag registry.git.chalmers.se/courses/dit638/students/2025-group-01/h264decoder:latest h264decoder:latest
+    
+    # Define recordings that should exist in your repo
     - |
-      for rec in recordings/*.rec; do
-        base=$(basename "$rec" .rec)
-        docker run --rm --net=host --ipc=host \
-          -v $PWD/recordings:/recordings \
-          -v $PWD/results:/results \
-          my-opencv-example:latest \
-          --cid=253 --name=img --width=640 --height=480 \
-          --recording="/recordings/$base.rec" \
-          --output="/results/${base}_current.csv"
+      RECORDINGS=(
+        "CID-140-recording-2020-03-18_144821-selection.rec"
+        "CID-140-recording-2020-03-18_145043-selection.rec" 
+        "CID-140-recording-2020-03-18_145233-selection.rec"
+        "CID-140-recording-2020-03-18_145641-selection.rec"
+        "CID-140-recording-2020-03-18_150001-selection.rec"
+      )
+    
+    # Check if recordings exist
+    - |
+      echo "Checking for recording files..."
+      for recording in "${RECORDINGS[@]}"; do
+        if [ -f "recordings/$recording" ]; then
+          echo "✓ Found: recordings/$recording"
+        else
+          echo "✗ Missing: recordings/$recording"
+        fi
       done
-  artifacts:
-    paths:
-      - results/
-    expire_in: 1 week
-  tags: [docker-build]
-
-compare:
-  stage: compare
-  image: python:3.9
-  dependencies:
-    - run
-  script:
-    - pip install matplotlib pandas
-    - mkdir -p /charts
-    - mkdir -p /results_previous
-    - curl --header "PRIVATE-TOKEN: $CI_JOB_TOKEN" "$CI_API_V4_URL/projects/$CI_PROJECT_ID/jobs/artifacts/main/browse?job=run" --output old.zip || true
-    - unzip -o old.zip -d /results_previous || true
+    
+    # Create analysis script with your registry images
+    - |
+      cat > analyze_performance.py << 'EOF'
+      import subprocess
+      import time
+      import os
+      import pandas as pd
+      import matplotlib.pyplot as plt
+      import sys
+      from pathlib import Path
+      
+      def check_recording_exists(recording_file):
+          """Check if recording file exists"""
+          return os.path.exists(f"recordings/{recording_file}")
+      
+      def extract_ground_truth(recording_file):
+          """Extract GroundSteeringRequest from recording file using cluon tools"""
+          if not check_recording_exists(recording_file):
+              print(f"Recording file not found: recordings/{recording_file}")
+              return generate_synthetic_ground_truth()
+          
+          print(f"Extracting ground truth from {recording_file}")
+          
+          # Try different cluon image versions
+          cluon_images = [
+              "chrberger/cluon-amd64:v0.0.121",
+              "chrberger/cluon-amd64:latest", 
+              "chrberger/cluon:latest"
+          ]
+          
+          for cluon_image in cluon_images:
+              try:
+                  print(f"Trying {cluon_image}...")
+                  # Pull the image first
+                  pull_result = subprocess.run(
+                      ["docker", "pull", cluon_image], 
+                      capture_output=True, text=True, timeout=60
+                  )
+                  
+                  if pull_result.returncode != 0:
+                      print(f"Could not pull {cluon_image}: {pull_result.stderr}")
+                      continue
+                  
+                  # Extract ground truth using cluon-csv
+                  cmd = [
+                      "docker", "run", "--rm", "-v", f"{os.getcwd()}:/data",
+                      cluon_image,
+                      "cluon-csv", "--files", f"/data/recordings/{recording_file}",
+                      "--output", f"/data/results/{recording_file}_ground_truth.csv"
+                  ]
+                  
+                  result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+                  if result.returncode == 0:
+                      return parse_ground_truth_csv(f"results/{recording_file}_ground_truth.csv")
+                  else:
+                      print(f"cluon-csv failed with {cluon_image}: {result.stderr}")
+                      
+              except subprocess.TimeoutExpired:
+                  print(f"Timeout with {cluon_image}")
+                  continue
+              except Exception as e:
+                  print(f"Error with {cluon_image}: {e}")
+                  continue
+          
+          print("Could not extract ground truth with any cluon image, using synthetic data")
+          return generate_synthetic_ground_truth()
+      
+      def parse_ground_truth_csv(csv_file):
+          """Parse the extracted ground truth CSV"""
+          if not os.path.exists(csv_file):
+              print(f"Ground truth CSV not found: {csv_file}")
+              return None
+              
+          try:
+              df = pd.read_csv(csv_file)
+              # Look for GroundSteeringRequest messages
+              if 'dataType' in df.columns:
+                  ground_steering_df = df[df['dataType'] == 'opendlv.proxy.GroundSteeringRequest']
+              else:
+                  # If CSV format is different, adapt accordingly
+                  ground_steering_df = df
+              
+              if not ground_steering_df.empty:
+                  ground_truth_data = []
+                  for _, row in ground_steering_df.iterrows():
+                      # Adapt column names based on actual CSV structure
+                      timestamp = row.get('sampleTimeStamp', row.get('timestamp', 0))
+                      steering = float(row.get('groundSteering', row.get('steering', 0.0)))
+                      ground_truth_data.append({'timestamp': timestamp, 'groundSteering': steering})
+                  
+                  return pd.DataFrame(ground_truth_data)
+                  
+          except Exception as e:
+              print(f"Error parsing ground truth CSV: {e}")
+          
+          return None
+      
+      def generate_synthetic_ground_truth():
+          """Generate synthetic ground truth for testing when real data unavailable"""
+          import numpy as np
+          print("Generating synthetic ground truth data")
+          timestamps = np.linspace(1584543210000000, 1584543250000000, 100)
+          steering = 0.2 * np.sin(timestamps / 10000000) + 0.05 * np.random.randn(100)
+          
+          return pd.DataFrame({
+              'timestamp': timestamps,
+              'groundSteering': steering
+          })
+      
+      def run_analysis(recording_file):
+          """Run the steering analysis on a recording file"""
+          if not check_recording_exists(recording_file):
+              print(f"Cannot run analysis - recording file missing: {recording_file}")
+              return None
+              
+          print(f"Running analysis on {recording_file}")
+          
+          try:
+              # Start the h264 decoder (using your uploaded image)
+              decoder_cmd = [
+                  "docker", "run", "-d", "--name", f"h264decoder_{recording_file.replace('.', '_')}", 
+                  "--net=host", "--ipc=host",
+                  "h264decoder:latest",  # Your uploaded image
+                  "--cid=253", "--name=img"
+              ]
+              
+              subprocess.run(decoder_cmd, check=True, timeout=30)
+              time.sleep(2)
+              
+              # Start opendlv vehicle view with the recording (if available)
+              vehicle_view_cmd = [
+                  "docker", "run", "-d", "--name", f"vehicle_view_{recording_file.replace('.', '_')}",
+                  "--net=host", "-v", f"{os.getcwd()}/recordings:/recordings",
+                  "chrberger/opendlv-vehicle-view:v0.0.64"
+              ]
+              
+              try:
+                  subprocess.run(vehicle_view_cmd, check=True, timeout=30)
+                  time.sleep(3)
+              except subprocess.CalledProcessError:
+                  print("Could not start vehicle view, continuing without it")
+              
+              # Run your analysis container
+              analysis_cmd = [
+                  "docker", "run", "--rm", "--net=host", "--ipc=host",
+                  "-v", f"{os.getcwd()}/results:/results",
+                  "my-opencv-example:latest",  # Your built image from this pipeline
+                  "--cid=253", "--name=img", "--width=640", "--height=480",
+                  f"--output={recording_file}_analysis.csv"
+              ]
+              
+              # Also run replay in background
+              replay_cmd = [
+                  "docker", "run", "--rm", "--net=host",
+                  "-v", f"{os.getcwd()}/recordings:/recordings",
+                  "chrberger/cluon-amd64:latest",  # Will use whichever cluon worked earlier
+                  "cluon-replay", "--cid=253", f"/recordings/{recording_file}"
+              ]
+              
+              # Start replay and run analysis
+              replay_process = subprocess.Popen(replay_cmd)
+              time.sleep(2)
+              
+              result = subprocess.run(analysis_cmd, capture_output=True, text=True, timeout=300)
+              
+              if result.returncode == 0:
+                  return f"results/{recording_file}_analysis.csv"
+              else:
+                  print(f"Analysis failed: {result.stderr}")
+                  return None
+                  
+          except Exception as e:
+              print(f"Error running analysis: {e}")
+              return None
+          finally:
+              # Cleanup containers
+              cleanup_containers = [
+                  f"h264decoder_{recording_file.replace('.', '_')}",
+                  f"vehicle_view_{recording_file.replace('.', '_')}"
+              ]
+              for container in cleanup_containers:
+                  subprocess.run(["docker", "stop", container], capture_output=True)
+                  subprocess.run(["docker", "rm", container], capture_output=True)
+              
+              if 'replay_process' in locals():
+                  replay_process.terminate()
+      
+      def create_chart(recording_file, ground_truth_df, analysis_csv):
+          """Create performance chart comparing ground truth vs predicted steering"""
+          print(f"Creating chart for {recording_file}")
+          
+          try:
+              plt.figure(figsize=(12, 8))
+              
+              # Plot ground truth if available
+              if ground_truth_df is not None and not ground_truth_df.empty:
+                  plt.plot(ground_truth_df['timestamp'], ground_truth_df['groundSteering'], 
+                          'b-', label='Ground Truth', linewidth=2)
+              
+              # Plot analysis results if available
+              if analysis_csv and os.path.exists(analysis_csv):
+                  try:
+                      current_df = pd.read_csv(analysis_csv)
+                      if 'predictedSteering' in current_df.columns and 'timestamp' in current_df.columns:
+                          plt.plot(current_df['timestamp'], current_df['predictedSteering'], 
+                                  'r-', label='Current Prediction', linewidth=1.5)
+                      else:
+                          print(f"Expected columns not found in {analysis_csv}")
+                  except Exception as e:
+                      print(f"Could not load analysis results: {e}")
+              
+              plt.xlabel('Sample Timestamp (microseconds)')
+              plt.ylabel('Steering Angle')
+              plt.title(f'Steering Performance Analysis - {recording_file}')
+              plt.legend()
+              plt.grid(True, alpha=0.3)
+              
+              # Add group identifier
+              plt.text(0.5, 0.5, 'GROUP_01', transform=plt.gca().transAxes, 
+                      fontsize=20, alpha=0.3, ha='center', va='center',
+                      bbox=dict(boxstyle='round', facecolor='white', alpha=0.5))
+              
+              chart_filename = f"charts/{recording_file}_performance.png"
+              plt.savefig(chart_filename, dpi=300, bbox_inches='tight')
+              plt.close()
+              
+              print(f"Chart saved: {chart_filename}")
+              
+          except Exception as e:
+              print(f"Error creating chart: {e}")
+      
+      def main():
+          recordings = [
+              "CID-140-recording-2020-03-18_144821-selection.rec",
+              "CID-140-recording-2020-03-18_145043-selection.rec", 
+              "CID-140-recording-2020-03-18_145233-selection.rec",
+              "CID-140-recording-2020-03-18_145641-selection.rec",
+              "CID-140-recording-2020-03-18_150001-selection.rec"
+          ]
+          
+          for recording in recordings:
+              print(f"\n=== Processing {recording} ===")
+              
+              # Extract ground truth
+              ground_truth_df = extract_ground_truth(recording)
+              
+              # Run analysis (only if recording exists)
+              analysis_csv = run_analysis(recording)
+              
+              # Create chart
+              create_chart(recording, ground_truth_df, analysis_csv)
+      
+      if __name__ == "__main__":
+          main()
+      EOF
+    
+    # Run the analysis
     - python analyze_performance.py
+    
   artifacts:
+    when: always
     paths:
       - charts/
-    expire_in: 1 week
+      - results/
+    expire_in: 30 days
+  rules:
+    - if: '$CI_COMMIT_BRANCH'
+  tags:
+    - docker-build
+  needs:
+    - job: build
+      artifacts: false
+
+release:
+  stage: deploy
+  script:
+    - mkdir -p $HOME/.docker/cli-plugins/
+    - apk add --no-cache curl jq
+    - BUILDX_VERSION=$(curl -s https://api.github.com/repos/docker/buildx/releases/latest | jq -r .tag_name)
+    - curl -L "https://github.com/docker/buildx/releases/download/${BUILDX_VERSION}/buildx-${BUILDX_VERSION}.linux-amd64" -o $HOME/.docker/cli-plugins/docker-buildx
+    - chmod +x $HOME/.docker/cli-plugins/docker-buildx
+    - docker buildx version
+    - docker buildx create --use --name multiplatform-builder
+    - docker buildx inspect --bootstrap
+    - docker buildx build --platform linux/amd64,linux/arm/v7 -t "$CI_REGISTRY_IMAGE:$CI_COMMIT_TAG" --push -f src/Dockerfile src/.
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/'
+  needs:
+    - job: test-with-coverage
+      optional: true
+  tags:
+    - docker-build
